@@ -33,5 +33,5 @@ async function una([n, [q, pasos]]) {
   try { await p.goto(`${base}?${q}`); await p.waitForSelector('.seccion, .asistente, .ventana-carga', { timeout: 15000 }); await T(mapas ? 6000 : 1800); for (const f of pasos) await f(p); } catch (e) { errores.push(e.message); }
   await p.screenshot({ path: `capturas/${n}.png` }); await x.close(); if (errores.length) { mal++; console.log(`✗ ${n}: ${[...new Set(errores)].slice(0, 3).join(' | ').slice(0, 400)}`); }
 }
-await Promise.all(Array.from({ length: mapas ? 2 : 5 }, async () => { while (cola.length) await una(cola.shift()); }));
+await Promise.all(Array.from({ length: Number(process.env.A_LA_VEZ) || (mapas ? 2 : 5) }, async () => { while (cola.length) await una(cola.shift()); }));
 await b.close(); await s.close(); console.log(mal ? `${mal} con errores` : 'Todas bien'); process.exit(mal ? 1 : 0);

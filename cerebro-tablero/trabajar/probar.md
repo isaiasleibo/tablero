@@ -26,3 +26,4 @@
 - Con `marginheight = 400`, el `tap` del DHU cuenta 97 menos que la `y` de la captura (de 1920 de ancho).
 - Al cerrar el emulador, el celu puede volver a pedir permiso de depuración: lo tiene que aceptar Isaías.
 - **La fluidez de la repetición se mide con `pruebas/saltos.sh`**: graba la pantalla del celu y sigue el círculo cuadro por cuadro. `medir.sh` ahí no sirve: `gfxinfo` cuenta lo que dibuja Android, no los pasos del mapa, y daba 0 tarde con el círculo a los saltos. En la compu tampoco: dibuja sin placa de video.
+- **Las pruebas pesadas, con límite**: el 29/12/2026 la compu se colgó mientras corría `pantallas.mjs --mapas` (dibuja los mapas con el procesador). No quedó registro de la causa. Desde entonces: `systemd-run --user --scope -p CPUQuota=500% -p MemoryMax=5G nice -n 19 …`, `A_LA_VEZ=2` para las pantallas y Gradle con `--no-daemon --max-workers=2`.

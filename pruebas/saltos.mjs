@@ -7,6 +7,11 @@ const uno = (b) => { const K = 34, S = new Int32Array((W + 1) * (h + 1)); let to
   let sx = 0, sy = 0, q = 0; for (let y = Y - 3; y < Y + K + 3; y++) for (let x = X - 3; x < X + K + 3; x++) if (x >= 0 && y >= 0 && x < W && y < h) { const v = Math.max(0, m(x, y) - 120); sx += v * x; sy += v * y; q += v; } return [sx / q * 2, sy / q * 2]; };
 for await (const c of p.stdout) { r = Buffer.concat([r, c]); while (r.length >= N) { P.push(uno(r)); r = r.subarray(N); } }
 const pct = (l, k) => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * k))] ?? NaN;
-for (const [n, a, b] of [['arranque', 2.2, 4.2], ['1x', 4.2, 7], ['4x', 8.2, 10.6]]) { const l = P.map((q, i) => ({ q, t: t[i] - t[0] })).filter((z) => z.t >= a && z.t < b), g = [], ac = [], v = [];
+// El arranque se cuenta desde que el círculo deja su lugar; el 4×, desde el toque (7,4 s de grabado).
+const T0 = t[0]; let sale = 0; const paso = (i) => (P[i] && P[i - 1] ? Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) : 0);
+// Seis cuadros seguidos moviéndose: un salto suelto es el fundido, que confunde el círculo con la llegada.
+for (let i = 1; i + 6 < P.length && !sale; i++) if (t[i] - T0 > 1.3 && [0, 1, 2, 3, 4, 5].every((k) => paso(i + k) > 0.4 && paso(i + k) < 40)) sale = t[i] - T0;
+console.log(`  sale a los ${(sale - 0.7).toFixed(1)} s de tocar`);
+for (const [n, a, b] of [['arranque', sale - 0.1, sale + 2.4], ['1x', sale + 2.4, 7], ['4x', 8.2, 10.6]]) { const l = P.map((q, i) => ({ q, t: t[i] - t[0] })).filter((z) => z.t >= a && z.t < b), g = [], ac = [], v = [];
   for (let i = 1; i < l.length; i++) { g.push((l[i].t - l[i - 1].t) * 1000); const A = l[i - 2]?.q, B = l[i - 1].q, C = l[i].q; if (B && C) v.push(Math.hypot(C[0] - B[0], C[1] - B[1])); if (A && B && C) ac.push(Math.hypot(C[0] - 2 * B[0] + A[0], C[1] - 2 * B[1] + A[1])); }
-  console.log(`  ${n.padEnd(9)} ${(l.length / (b - a)).toFixed(0)} cuadros/s, peor pausa ${Math.max(...g).toFixed(0)} ms, de más de 30: ${g.filter((x) => x > 30).length} | círculo en px: paso ${pct(v, 0.5).toFixed(2)}, temblor medio ${(ac.reduce((x, y) => x + y, 0) / ac.length).toFixed(2)}, peor ${pct(ac, 0.98).toFixed(1)}`); }
+  console.log(`  ${n.padEnd(9)} ${(l.length / (b - a)).toFixed(0)} cuadros/s, peor pausa ${Math.max(...g).toFixed(0)} ms, de más de 30: ${g.filter((x) => x > 30).length} (${g.filter((x) => x > 30).map((x) => x.toFixed(0)).join(', ')}) | círculo en px: paso ${pct(v, 0.5).toFixed(2)}, temblor medio ${(ac.reduce((x, y) => x + y, 0) / ac.length).toFixed(2)}, peor ${pct(ac, 0.98).toFixed(1)}`); }

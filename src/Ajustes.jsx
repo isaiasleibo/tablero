@@ -20,9 +20,11 @@ export function LosAjustes({ f }) {
   const a = usarAndar(), { aj, faltan } = a, [elige, pon] = useState('');
   return <>
     <Lista titulo="Auto"><Fila nombre={f.auto?.nombre ?? 'Agregar tu auto'} detalle={f.auto?.tanque != null ? describir(f.auto) : 'Falta la capacidad del tanque'} icono="auto" onClick={() => a.abrir('autos')} /></Lista>
-    <Lista titulo="Grabar solo" pie="Para enterarse de la conexión queda un aviso fijo en el celu, con el GPS apagado. Un viaje de menos de 500 m no se guarda.">
+    <Lista titulo="Grabar solo" pie="Para enterarse queda un aviso fijo en el celu. El GPS se prende sólo si el celu nota que te movés. Un viaje de menos de 500 m no se guarda.">
       <FilaLlave nombre="Al conectar Android Auto" detalle="Sin abrir la app en ningún lado" icono="grabar" si={aj.iniciarAuto} onCambio={(x) => a.ajustar('iniciarAuto', x)} />
-      <Fila nombre="Terminar al desconectar" detalle={`${ESPERAS.find((x) => x[0] === aj.espera)?.[1] ?? `A los ${aj.espera} min`}. Si te volvés a conectar antes, sigue el mismo viaje`} icono="detener" onClick={() => pon('espera')} />
+      <FilaLlave nombre="Al arrancar, con el OBD2" detalle={f.obd.equipo ? 'Se conecta solo al adaptador' : 'Cuando elijas un adaptador'} icono="motor" si={aj.iniciarObd} onCambio={(x) => a.ajustar('iniciarObd', x)} />
+      <FilaLlave nombre="Al moverme en auto" detalle="Te pregunta si es el tuyo. Podés contestar después" icono="viaje" si={aj.iniciarMov} onCambio={(x) => a.ajustar('iniciarMov', x)} />
+      <Fila nombre="Terminar al apagar el auto" detalle={`${ESPERAS.find((x) => x[0] === aj.espera)?.[1] ?? `A los ${aj.espera} min`}. Si lo volvés a prender antes, sigue el mismo viaje`} icono="detener" onClick={() => pon('espera')} />
     </Lista>
     <Lista titulo="Cargas de nafta"><FilaLlave nombre="Avisar cuando cargo" detalle="Si el auto comparte el nivel del tanque" icono="campana" si={aj.avisarCarga} onCambio={(x) => a.ajustar('avisarCarga', x)} /><Fila nombre="Widget para anotar cargas" detalle="En la pantalla de inicio del celu" icono="widget" onClick={() => a.hacer(() => tablero.ponerWidget())} /></Lista>
     <Lista titulo="Android Auto" pie="Si Tablero no aparece en el auto, apagala: vuelve la de siempre, que tarda más en responder pero anda en todos y lee la velocidad que comparte el auto. Después de cambiarla, volvé a conectar el celu."><FilaLlave nombre="Interfaz táctil" detalle="Responde al instante" icono="auto" si={aj.tactil} onCambio={(x) => a.ajustar('tactil', x)} /></Lista>
@@ -32,7 +34,7 @@ export function LosAjustes({ f }) {
       <Fila nombre="Corregir la altura" detalle={f.correccion ? `Con una corrección de ${num(f.correccion)} m` : 'Si sabés la altura real de donde estás'} icono="altimetro" onClick={() => a.abrir('altura')} />
       <Fila nombre="Diagnóstico" detalle="Qué datos llegan y de dónde" icono="info" onClick={() => a.abrir('diagnostico')} />
     </Lista>
-    {elige === 'espera' && <Elegir titulo="Terminar al desconectar" texto="El viaje queda guardado hasta el momento en que desconectaste." l={ESPERAS} cual={aj.espera} alCerrar={() => pon('')} alElegir={(x) => a.ajustar('espera', x)} />}
+    {elige === 'espera' && <Elegir titulo="Terminar al apagar el auto" texto="El viaje queda guardado hasta el momento en que lo apagaste o desconectaste." l={ESPERAS} cual={aj.espera} alCerrar={() => pon('')} alElegir={(x) => a.ajustar('espera', x)} />}
     {elige === 'tema' && <Elegir titulo="Tema" texto="En el auto, el día y la noche los maneja Android Auto." l={TEMAS} cual={aj.tema} alCerrar={() => pon('')} alElegir={(x) => a.ajustar('tema', x)} />}
   </>;
 }

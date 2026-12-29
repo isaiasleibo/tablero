@@ -9,6 +9,9 @@ class Ajustes(ctx: Context) {
     private fun pon(k: String, v: Boolean) = p.edit { putBoolean(k, v) }
 
     var iniciarAuto get() = b("iniciarAuto", true); set(v) = pon("iniciarAuto", v)
+    /** También sin Android Auto: al andar el motor con el OBD2, y al moverse a velocidad de auto (ahí se pregunta). */
+    var iniciarObd get() = b("iniciarObd", true); set(v) = pon("iniciarObd", v)
+    var iniciarMov get() = b("iniciarMov", true); set(v) = pon("iniciarMov", v)
     /** Cuántos minutos esperar, después de desconectar Android Auto, antes de cerrar el viaje. */
     var espera get() = p.getInt("espera", 5); set(v) = p.edit { putInt("espera", v) }
     /** Cómo estaba el viaje al desconectar: si no se vuelve a conectar, termina ahí. */

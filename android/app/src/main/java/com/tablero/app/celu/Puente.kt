@@ -80,12 +80,13 @@ class Puente : Plugin() {
             "obd" to js("estado" to n.obd.estado.name, "texto" to n.obd.estado.texto, "detalle" to n.obd.detalle, "protocolo" to n.obd.protocolo, "soportados" to n.obd.soportados.size, "equipo" to if (n.emulador && n.hayObd) "Simulado" else n.ajustes.obdEquipo?.let { n.ajustes.obdNombre ?: "Adaptador" }),
             "instantaneo" to js(n.instantaneo), "promedio" to js(n.promedio), "precioLitro" to n.precioLitro,
             "viaje" to n.viaje?.let { v -> val t = v.traza
-                js("id" to v.id, "inicio" to v.inicio, "km" to v.km, "velMax" to v.velMax, "consumo" to js(n.consumoViaje(v)), "cierraEn" to n.faltaParaCerrar(), "puntos" to t.size,
+                js("id" to v.id, "inicio" to v.inicio, "km" to v.km, "velMax" to v.velMax, "consumo" to js(n.consumoViaje(v)), "origen" to v.origen.name, "duda" to v.duda, "cierraEn" to n.faltaParaCerrar(), "puntos" to t.size,
                     "traza" to if (c.larga("viaje") == v.id && c.larga("puntos") == t.size.toLong()) null else lista(t.map { lista(it.toList()) })) },
             "desnivel" to if (ds.min == null) JSObject() else js("min" to ds.min, "max" to ds.max, "subida" to ds.subida, "bajada" to ds.bajada),
             "recarga" to n.ajustes.recarga?.let { js("litros" to it.litros, "antes" to it.antes, "despues" to it.despues, "hora" to it.hora, "lleno" to it.lleno) },
             "clima" to Clima.actual()?.let { t -> js("leido" to t.leido, "temp" to t.temp, "sensacion" to t.sensacion, "icono" to t.icono, "cielo" to t.cielo?.nombre, "viento" to t.viento, "rafagas" to t.rafagas, "humedad" to t.humedad, "fuente" to t.fuente, "lluvia" to t.lluviaDesde(System.currentTimeMillis())?.let { js("t" to it.t, "cielo" to it.cielo?.nombre) },
                 "horas" to lista(t.horas.map { js("t" to it.t, "temp" to it.temp, "lluvia" to it.lluvia, "icono" to it.icono) }), "dias" to lista(t.dias.map { js("t" to it.t, "max" to it.max, "min" to it.min, "lluvia" to it.lluvia, "icono" to it.cielo?.icono, "cielo" to it.cielo?.nombre) })) },
+            "dudas" to lista(n.dudas.map { js("id" to it["id"], "inicio" to it["inicio"], "fin" to it["fin"], "km" to it["km"]) }),
             "aviso" to n.aviso?.let { js("hora" to it.first, "texto" to it.second) })
     }
     @PluginMethod fun serie(c: PluginCall) = c.probar { js("serie" to lista(n.serie(Clave.porId.getValue(c.getString("clave")!!)))) }
@@ -117,6 +118,8 @@ class Puente : Plugin() {
     }
     /** Todo lo que se registró de un viaje, también si sigue en marcha. */
     @PluginMethod fun compartirRegistroViaje(c: PluginCall) = fondo(c) { compartir(Registro.comprimir(context, c.larga("id")!!, n.base), "application/zip") }
+    /** «¿Era tu auto?» */
+    @PluginMethod fun confirmarViaje(c: PluginCall) { n.confirmarViaje(c.larga("id")!!, c.getBoolean("si")!!); n.h.post { c.resolve() } }
     /** Mientras se repite un viaje, la pantalla no se apaga. */
     @PluginMethod fun despierta(c: PluginCall) { val si = c.getBoolean("si", false)!!; activity.runOnUiThread { activity.window.run { if (si) addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }; c.resolve() }
 
@@ -156,12 +159,12 @@ class Puente : Plugin() {
 
     /* ---------- ajustes ---------- */
 
-    private fun ajustesJson() = n.ajustes.let { js("iniciarAuto" to it.iniciarAuto, "espera" to it.espera, "avisarCarga" to it.avisarCarga, "tema" to it.tema, "asistente" to it.asistente, "tactil" to it.tactil, "rango" to it.rango) }
+    private fun ajustesJson() = n.ajustes.let { js("iniciarAuto" to it.iniciarAuto, "iniciarObd" to it.iniciarObd, "iniciarMov" to it.iniciarMov, "espera" to it.espera, "avisarCarga" to it.avisarCarga, "tema" to it.tema, "asistente" to it.asistente, "tactil" to it.tactil, "rango" to it.rango) }
     @PluginMethod fun ajustes(c: PluginCall) = c.resolve(ajustesJson())
     @PluginMethod fun ponerAjuste(c: PluginCall) = c.probar {
         val a = n.ajustes; fun si() = c.getBoolean("valor")!!
         when (c.getString("cual")) {
-            "iniciarAuto" -> a.iniciarAuto = si(); "avisarCarga" -> a.avisarCarga = si(); "asistente" -> a.asistente = si(); "tactil" -> com.tablero.app.auto.ServicioTactil.prender(context, si())
+            "iniciarAuto" -> a.iniciarAuto = si(); "iniciarObd" -> a.iniciarObd = si(); "iniciarMov" -> a.iniciarMov = si(); "avisarCarga" -> a.avisarCarga = si(); "asistente" -> a.asistente = si(); "tactil" -> com.tablero.app.auto.ServicioTactil.prender(context, si())
             "espera" -> a.espera = c.getInt("valor")!!.coerceIn(1, 60); "rango" -> a.rango = c.getInt("valor")!!.takeIf { it in Nucleo.RANGOS } ?: 300; "tema" -> a.tema = c.getString("valor")!!
             else -> throw Aviso("Ajuste desconocido")
         }

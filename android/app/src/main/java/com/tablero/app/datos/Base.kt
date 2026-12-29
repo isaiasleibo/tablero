@@ -19,14 +19,14 @@ class Punto(
 )
 
 /** Todo queda acá, en el celu. No hay ninguna copia afuera. */
-class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db", null, 2) {
+class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db", null, 3) {
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true); db.enableWriteAheadLogging() }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE auto(id INTEGER PRIMARY KEY, nombre TEXT NOT NULL, marca TEXT, modelo TEXT, anio INTEGER, vin TEXT, combustible TEXT, tanque REAL, cilindrada REAL, factor REAL NOT NULL DEFAULT 1)")
         db.execSQL("""CREATE TABLE viaje(id INTEGER PRIMARY KEY, auto INTEGER REFERENCES auto(id) ON DELETE CASCADE, inicio INTEGER NOT NULL, fin INTEGER,
             km REAL DEFAULT 0, segMov REAL DEFAULT 0, velMax REAL, litros REAL, litrosObd REAL DEFAULT 0, kmObd REAL DEFAULT 0, medido INTEGER, fuente TEXT,
-            precio REAL, altMin REAL, altMax REAL, subida REAL, bajada REAL, rpmMax REAL, tempMax REAL, simulado INTEGER DEFAULT 0, paradas TEXT)""")
+            precio REAL, altMin REAL, altMax REAL, subida REAL, bajada REAL, rpmMax REAL, tempMax REAL, simulado INTEGER DEFAULT 0, paradas TEXT, origen TEXT, duda INTEGER DEFAULT 0)""")
         db.execSQL("""CREATE TABLE punto(viaje INTEGER NOT NULL REFERENCES viaje(id) ON DELETE CASCADE, t INTEGER NOT NULL, lat REAL, lon REAL, vel REAL, altura REAL,
             rpm REAL, temp REAL, turbo REAL, carga REAL, lh REAL, nivel REAL, rumbo REAL, pendiente REAL)""")
         db.execSQL("CREATE INDEX punto_viaje ON punto(viaje, t)")
@@ -38,6 +38,8 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
     override fun onUpgrade(db: SQLiteDatabase, a: Int, b: Int) {
         // Sin valor: todavía no se buscaron (es de una versión anterior). Vacío: no tuvo.
         if (a < 2) db.execSQL("ALTER TABLE viaje ADD COLUMN paradas TEXT")
+        // Con duda: se grabó por moverse, y falta que la persona diga si era su auto. No cuenta para nada hasta entonces.
+        if (a < 3) { db.execSQL("ALTER TABLE viaje ADD COLUMN origen TEXT"); db.execSQL("ALTER TABLE viaje ADD COLUMN duda INTEGER DEFAULT 0") }
     }
 
     fun autos(): List<Auto> = readableDatabase.rawQuery("SELECT * FROM auto ORDER BY id", null).lista {
@@ -59,7 +61,9 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
     fun viajeAbierto(): Map<String, Any?>? = readableDatabase.rawQuery("SELECT * FROM viaje WHERE fin IS NULL ORDER BY id DESC LIMIT 1", null).lista { it.mapa() }.firstOrNull()
     fun ultimoPunto(id: Long): Long? = readableDatabase.rawQuery("SELECT max(t) t FROM punto WHERE viaje=?", arrayOf("$id")).lista { it.l("t") }.firstOrNull()
     fun viajes(auto: Long?): List<Map<String, Any?>> =
-        readableDatabase.rawQuery("SELECT * FROM viaje WHERE fin IS NOT NULL AND (auto=? OR ? IS NULL) ORDER BY inicio DESC", arrayOf("${auto ?: -1}", auto?.toString())).lista { it.mapa() }
+        readableDatabase.rawQuery("SELECT * FROM viaje WHERE fin IS NOT NULL AND ifnull(duda,0)=0 ${if (auto != null) "AND auto=$auto" else ""} ORDER BY inicio DESC", null).lista { it.mapa() }
+    /** Los terminados que falta confirmar. */
+    fun dudas(): List<Map<String, Any?>> = readableDatabase.rawQuery("SELECT * FROM viaje WHERE fin IS NOT NULL AND duda=1 ORDER BY inicio DESC", null).lista { it.mapa() }
     fun viaje(id: Long) = readableDatabase.rawQuery("SELECT * FROM viaje WHERE id=?", arrayOf("$id")).lista { it.mapa() }.firstOrNull()
 
     fun guardarPuntos(viaje: Long, ps: List<Punto>) = writableDatabase.run {

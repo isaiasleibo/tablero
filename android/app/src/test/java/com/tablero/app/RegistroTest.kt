@@ -92,10 +92,10 @@ class RegistroTest {
     @Test fun `la base de la 2_8_3 se actualiza sin perder nada`() {
         val c = ApplicationProvider.getApplicationContext<android.app.Application>(); val f = c.getDatabasePath("tablero.db"); android.database.sqlite.SQLiteDatabase.deleteDatabase(f); f.parentFile!!.mkdirs()
         // Tal como la creaba la versión 1.
-        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(f, null).use { d -> com.tablero.app.datos.Base(c).onCreate(d); d.execSQL("ALTER TABLE viaje DROP COLUMN paradas"); d.version = 1
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(f, null).use { d -> com.tablero.app.datos.Base(c).onCreate(d); for (x in listOf("paradas", "origen", "duda")) d.execSQL("ALTER TABLE viaje DROP COLUMN $x"); d.version = 1
             d.execSQL("INSERT INTO auto(id,nombre,tanque) VALUES(1,'Rampage',55)"); d.execSQL("INSERT INTO viaje(id,auto,inicio,fin,km,litros) VALUES(11,1,1000,5000000,17.9,1.85)"); for (i in 0..300) d.execSQL("INSERT INTO punto(viaje,t,lat,lon,vel) VALUES(11,${1000 + i * 10_000L},${-31.4 + if (i in 50..200) 0.05 else i * 0.001},-64.2,${if (i in 50..200) 0 else 40})")
             d.execSQL("INSERT INTO carga(auto,t,litros,precio,lleno) VALUES(1,2000,40.13,90050,1)") }
-        val b = com.tablero.app.datos.Base(c); val v = b.viajes(1).single(); assertEquals(17.9, v["km"] as Double, 0.0); assertEquals(301, b.puntos(11).size); assertEquals(40.13, b.cargas(1).single().litros, 0.0); assertEquals(2, b.readableDatabase.version)
+        val b = com.tablero.app.datos.Base(c); val v = b.viajes(1).single(); assertEquals(17.9, v["km"] as Double, 0.0); assertEquals(301, b.puntos(11).size); assertEquals(40.13, b.cargas(1).single().litros, 0.0); assertEquals(3, b.readableDatabase.version); assertTrue(b.dudas().isEmpty())
         assertNull(v["paradas"]); assertEquals(1, b.paradas(v).size); assertEquals(1, b.paradas(b.viaje(11)!!).size); assertTrue((b.viaje(11)!!["paradas"] as String).isNotEmpty()); b.close(); android.database.sqlite.SQLiteDatabase.deleteDatabase(f)
     }
 }

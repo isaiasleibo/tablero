@@ -22,7 +22,7 @@ class Vigia : BroadcastReceiver() {
                 if (!Nucleo.hacenFalta()) return@post
                 Servicio.prender(c.applicationContext)
                 Servicio.actualizar() // también repone la notificación si la deslizaron
-                programar(c)
+                programar(c); Nucleo.alarma()
             }
         }
 

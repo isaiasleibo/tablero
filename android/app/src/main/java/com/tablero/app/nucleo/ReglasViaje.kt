@@ -8,6 +8,13 @@ object ReglasViaje {
     /** Para un viaje empezado a mano, sin Android Auto: cuánto quieto para darlo por terminado. */
     const val QUIETO = 5 * 60_000L
 
+    /** A esta velocidad no se camina ni se corre: es un vehículo. En km/h. */
+    const val DE_AUTO = 25.0
+    /** Y por debajo de ésta puede ser la persona a pie. */
+    const val A_PIE = 12.0
+    /** Un viaje que empezó por moverse termina con este rato sin velocidad de auto: un embotellamiento o un semáforo largo duran menos. */
+    const val SIN_ANDAR = 8 * 60_000L
+
     /**
      * Con Android Auto conectado el viaje nunca se cierra solo. Si se desconectó hace `desconectadoMs`, se
      * cierra a los `esperaMin` minutos aunque el celu se siga moviendo: puede ser la persona caminando.

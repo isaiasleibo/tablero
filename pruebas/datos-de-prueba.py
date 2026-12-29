@@ -66,7 +66,7 @@ import re
 for s in re.findall(r'execSQL\("""(.*?)"""\)|execSQL\("(CREATE .*?)"\)', src, re.S): c.execute(s[0] or s[1])
 c.execute('CREATE TABLE android_metadata(locale TEXT)'); c.execute("INSERT INTO android_metadata VALUES('es_AR')"); c.execute('PRAGMA user_version=' + re.search(r'"tablero.db", null, (\d+)', src)[1])
 # Con --vieja sale como la dejaba la 2.8.3: sirve para probar que se actualiza sin perder nada.
-if '--vieja' in sys.argv: c.execute('ALTER TABLE viaje DROP COLUMN paradas'); c.execute('PRAGMA user_version=1')
+if '--vieja' in sys.argv: [c.execute('ALTER TABLE viaje DROP COLUMN ' + x) for x in ('paradas', 'origen', 'duda')]; c.execute('PRAGMA user_version=1')
 c.execute("INSERT INTO auto(id,nombre,marca,modelo,anio,combustible,tanque,cilindrada) VALUES(1,'Ram Rampage Rebel','Ram','Rampage Rebel',2024,'nafta',55,2.0)")
 hoy = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0); tanque = 41.0; odo = 15210.0; gastado = 0.0; ncar = 0; ntot = 0; kmt = 0
 for dias, vs in sorted(D, reverse=True):

@@ -111,6 +111,8 @@ class Puente : Plugin() {
         val cada = (l.sumOf { it.second.size } + tope - 1) / tope
         js("viajes" to lista(l.map { (v, ps) -> js("viaje" to viajeJs(v), "puntos" to lista(ps.filterIndexed { i, _ -> cada <= 1 || i % cada == 0 || i == ps.size - 1 }.map { lista(listOf(it.t, it.lat, it.lon, it.vel, it.altura)) })) }))
     }
+    /** Todo lo demás de un viaje. En su propio hilo: puede tener que pedirlo al servidor. */
+    @PluginMethod fun detalle(c: PluginCall) { val id = c.larga("id")!!; Thread { c.probar { JSObject.fromJSONObject(Detalle.de(context, id) ?: JSONObject()) } }.start() }
     @PluginMethod fun borrarViaje(c: PluginCall) = fondo(c) { val id = c.larga("id")!!; n.base.borrarViaje(id); Registro.borrar(id); Nube.pronto() }
     private fun compartir(f: File, tipo: String) = activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(tipo).putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
     @PluginMethod fun exportar(c: PluginCall) = fondo(c) {

@@ -34,6 +34,28 @@ class RegistroTest {
         Registro.borrar(v); assertNull(ZipFile(Registro.comprimir(c, v, Nucleo.base)).use { it.getEntry("obd.txt") })
     }
 
+    @Test fun `el detalle de un viaje`() {
+        val c = ApplicationProvider.getApplicationContext<android.app.Application>().let { Nucleo.iniciar(it); Thread.sleep(500); Nucleo.ctx }; val b = Nucleo.base
+        // Cruza la medianoche: 0 a 100 en 10 s, cinco minutos a 100, frenada en 4 s y un minuto parado.
+        val ini = java.util.Calendar.getInstance().apply { set(2026, 11, 28, 23, 58, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis; val f = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US)
+        val cols = "hora," + Clave.entries.joinToString(",") { it.id } + ",km,litrosObd"; var km = 0.0; var li = 0.0
+        val l = List(375) { s -> val v = when { s < 10 -> s * 10.0; s < 310 -> 100.0; s < 314 -> 100.0 - (s - 310) * 25; else -> 0.0 }; km += v / 3600; val lh = if (s in 310..313) 0.0 else if (v == 0.0) 0.9 else 8.0; li += lh / 3600
+            val d = mapOf("vel" to v, "rpm" to if (v == 0.0) 800.0 else 2000.0, "caudal" to lh, "par" to 50.0, "parRef" to 400.0, "tempMotor" to minOf(90.0, 20.0 + s), "lat" to -31.4)
+            f.format(java.util.Date(ini + s * 1000L)) + "," + Clave.entries.joinToString(",") { k -> d[k.id]?.toString() ?: "" } + ",$km,$li" }
+        val filas = Detalle.leer((listOf(cols) + l + "23:5").asSequence(), ini, ini + 374_000); assertEquals(375, filas.size); assertEquals(ini + 374_000, filas.last().t)
+        assertEquals("lo de después de terminar no va", 101, Detalle.leer((listOf(cols) + l).asSequence(), ini, ini + 100_000).size)
+        val r = Detalle.calcular(filas, true); val d = r.getJSONObject("datos"); assertFalse("no dice dónde estuvo", d.has("lat")); assertFalse(d.has("turbo")); assertEquals(100.0, d.getJSONObject("vel").getDouble("max"), 0.0)
+        assertEquals(200.0, d.getJSONObject("nm").getDouble("max"), 0.0); assertEquals(57.0, d.getJSONObject("cv").getDouble("max"), 1.0); assertEquals(93, d.getJSONObject("vel").getJSONArray("s").length())
+        val m = r.getJSONObject("manejo"); assertEquals(10.0, m.getDouble("a100"), 0.1); assertEquals(6.0, m.getDouble("a60"), 0.1); assertEquals(1, m.getInt("frenadas")); assertEquals(25.0, m.getDouble("frenada"), 0.0); assertEquals(1, m.getInt("arrancadas")); assertEquals(61_000.0, m.getLong("ralenti").toDouble(), 1500.0); assertEquals(0.015, m.getDouble("ralentiL"), 0.002); assertEquals(4000.0, m.getLong("corte").toDouble(), 1001.0); assertEquals(60_000L, m.getLong("calento"))
+        val t = r.getJSONArray("tramos"); assertEquals(9, t.length()); assertEquals(8.0, t.getJSONObject(3).getDouble("l100"), 0.4); assertEquals(filas.last().km!!, t.getJSONObject(8).getDouble("a"), 0.06)
+        // Guardado: sobrevive al registro, y se va con el viaje. Sin nada de eso, sale de los puntos.
+        val a = b.guardarAuto(null, android.content.ContentValues().apply { put("nombre", "Rampage") }); val v = b.abrirViaje(a, ini, false); b.actualizarViaje(v, android.content.ContentValues().apply { put("fin", ini + 374_000); put("km", km) }); Registro.datosDe(v).apply { parentFile!!.mkdirs(); writeText((listOf(cols) + l).joinToString("\n")) }
+        Detalle.ponerAlDia(c); Registro.datosDe(v).delete(); assertTrue(Detalle.de(c, v)!!.getJSONObject("datos").has("cv")); assertTrue(Detalle.guardado(c, v)!!.size < 12_000); Registro.borrar(v)
+        b.guardarPuntos(v, List(60) { com.tablero.app.datos.Punto(ini + it * 5000L, -31.4, -64.2, 40.0, 400.0 + it, null, null, 0.0) }); val p = Detalle.de(c, v)!!; assertFalse(p.getBoolean("completo")); assertEquals(459.0, p.getJSONObject("datos").getJSONObject("altura").getDouble("max"), 0.0); assertTrue(p.getJSONArray("tramos").length() > 2)
+        assertEquals(0, Detalle.calcular(emptyList(), false).optJSONObject("datos")?.length() ?: 0)
+        b.borrarViaje(v)
+    }
+
     @Test fun `corrige el viaje en que no vio la carga`() {
         val c = ApplicationProvider.getApplicationContext<android.app.Application>(); val b = com.tablero.app.datos.Base(c); val aj = Ajustes(c)
         val zona = java.util.TimeZone.getDefault(); java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Argentina/Buenos_Aires"))

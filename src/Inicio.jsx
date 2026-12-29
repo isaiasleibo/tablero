@@ -91,7 +91,7 @@ function Graficos({ rango, activa }) {
   useEffect(() => ponR(rango), [rango]);
   usarCada(1000, async () => { if (activa) { const s = (await tablero.serie({ clave: k })).serie; ponSerie((x) => (JSON.stringify(x) === JSON.stringify(s) ? x : s)); } }, [k, r, activa]);
   return <Bloque><Encabezado t="Gráficos" /><Opciones l={GRAFICOS.map((g) => g[1])} cual={cual} onCambio={pon} />
-    <div style={{ padding: '18px 0' }}><Curva datos={serie} color={color} unidad={CLAVES[k].unidad} minimo={min} maximo={max} dec={CLAVES[k].decimales} derecha={`últimos ${r >= 3600 ? '1 hora' : `${r / 60} min`}`} /></div>
+    <div style={{ padding: '18px 0' }}><Curva datos={serie} color={color} unidad={CLAVES[k].unidad} minimo={min} maximo={max} rango={k === 'altura' ? 50 : 0} dec={CLAVES[k].decimales} derecha={`últimos ${r >= 3600 ? '1 hora' : `${r / 60} min`}`} /></div>
     {/* El mismo tiempo para todos los gráficos, acá y en el auto. */}
     <Opciones l={['1 min', '5', '10', '30', '1 h']} cual={RANGOS.indexOf(r)} onCambio={(i) => { ponR(RANGOS[i]); tablero.ponerAjuste({ cual: 'rango', valor: RANGOS[i] }); }} /></Bloque>;
 }

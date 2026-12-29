@@ -98,9 +98,11 @@ export const Explica = ({ children, ...p }) => <p className="explica" {...p}>{ch
 export function Nivel({ f }) { const r = useRef(null), [ve, pon] = useState(false); useEffect(() => { const o = new IntersectionObserver(([x]) => { if (x.isIntersecting) { pon(true); o.disconnect(); } }); o.observe(r.current); return () => o.disconnect(); }, []); return <div ref={r} className={`nivel ${(f ?? 100) < 12 ? 'poco' : ''}`}>{f > 0 && <i style={{ width: ve ? `${Math.max(4, Math.min(100, f))}%` : 0 }} />}</div>; }
 
 /** Una curva con su escala. Donde faltó el dato queda el hueco: no se une con una línea inventada. */
-export function Curva({ datos, color, unidad = '', minimo, maximo, dec = 0, izquierda, derecha = '', alto = 140 }) {
+export function Curva({ datos, color, unidad = '', minimo, maximo, rango = 0, dec = 0, izquierda, derecha = '', alto = 140 }) {
   const visto = usarVisto(), [caja, tam] = usarTam(), hay = datos.filter((x) => x != null), id = useRef(`r${Math.random().toString(36).slice(2)}`).current;
   let a = Math.min(...hay, minimo ?? Infinity), b = Math.max(...hay, maximo ?? -Infinity); if (b - a < 1e-6) { a -= 1; b += 1; }
+  // Con un rango mínimo, un cambio chico no parece una montaña. Lo que no baja de cero no muestra negativos.
+  if (hay.length && b - a < rango) { const m = (a + b) / 2, piso = a >= 0 ? Math.max(0, m - rango / 2) : m - rango / 2; a = piso; b = piso + rango; }
   const lineas = [], areas = [];
   if (tam && hay.length > 1) {
     const x = (i) => ((tam.w * i) / (datos.length - 1)).toFixed(1), y = (v) => (tam.h * (1 - (v - a) / (b - a))).toFixed(1);

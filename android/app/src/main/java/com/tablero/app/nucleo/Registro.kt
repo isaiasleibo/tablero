@@ -16,7 +16,7 @@ import java.util.zip.*
  */
 object Registro {
     private const val CUANTOS = 40
-    private lateinit var raiz: File
+    private lateinit var raiz: File; private lateinit var ctx: Context
     /** Los de viajes que no quedaron guardados: esperan acá hasta subir. */
     private lateinit var sueltos: File
     private var id: Long? = null
@@ -25,7 +25,7 @@ object Registro {
     private val hora = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
     private val fuentes = HashMap<Clave, Fuente?>()
 
-    fun iniciar(c: Context) { raiz = File(c.filesDir, "registros"); sueltos = File(c.filesDir, "sueltos") }
+    fun iniciar(c: Context) { ctx = c; raiz = File(c.filesDir, "registros"); sueltos = File(c.filesDir, "sueltos") }
     /** Los datos por segundo de un viaje. */
     fun datosDe(v: Long) = File(carpeta(v), "datos.csv")
     private fun carpeta(v: Long) = File(raiz, "viaje_$v")
@@ -44,7 +44,9 @@ object Registro {
         }
     }
     @Synchronized fun cerrar() { listOf(obd, datos, eventos).forEach { runCatching { it?.close() } }; obd = null; datos = null; eventos = null; id = null }
-    @Synchronized fun borrar(v: Long) { if (id == v) cerrar(); carpeta(v).deleteRecursively() }
+    @Synchronized fun borrar(v: Long) { if (id == v) cerrar(); carpeta(v).deleteRecursively(); Detalle.borrar(ctx, v) }
+    /** Los viajes que todavía tienen su registro, menos el que se está grabando. */
+    @Synchronized fun guardados() = raiz.list().orEmpty().mapNotNull { it.removePrefix("viaje_").toLongOrNull() }.filter { it != id }
 
     /**
      * El viaje no queda guardado. Si la cuenta comparte sus registros, el suyo se aparta para subirlo con el motivo; si

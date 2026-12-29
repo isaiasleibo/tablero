@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bloque, Boton, Chapa, Contando, Curva, Datos, Encabezado, Explica, Fila, Icono, Linea, Lista, Numero, Pregunta, Redonda, Rollo, Titulo, Vacio, usarAndar, usarPedido, usarVisto } from './piezas.jsx';
 import { Dibujado, FotoRecorrido, MapaPelicula, MapaRecorrido } from './mapas.jsx';
 import { Velo } from './Inicio.jsx';
+import { MasDatos } from './Detalle.jsx';
 import { dia, duracion, hora, num, plata } from './lib/formato.js';
 import { PAUSA, Pelicula } from './lib/pelicula.js';
 import { tablero } from './lib/puente.js';
@@ -97,7 +98,8 @@ export function UnViaje({ id }) {
       <Bloque linea={false}><Datos tam={24} l={[['Tiempo', duracion(v.fin - v.inicio)], ['En marcha', duracion(v.segMov * 1000)], ['Promedio', num(v.segMov > 0 ? (v.km / v.segMov) * 3600 : null), 'km/h'], ['Máxima', num(v.velMax), 'km/h'], ...(v.paradas?.length ? [['Paradas', String(v.paradas.length)], ['Parado', duracion(quieto(v))]] : [])]} /></Bloque>
       <Gasto litros={v.litros} km={v.km} costo={costo(v)} medido={!!v.medido} detalle={v.fuente ?? 'No hubo con qué calcularlo.'} />
       <Bloque><Encabezado t="Velocidad"><Explica>km/h</Explica></Encabezado><Curva datos={ps.map((p) => p[3])} color="var(--turquesa)" unidad="km/h" minimo={0} izquierda={hora(v.inicio)} derecha={hora(v.fin)} /></Bloque>
-      <Bloque><Encabezado t="Altura">{v.altMin != null && <Explica>sube {num(v.subida)} m, baja {num(v.bajada)} m</Explica>}</Encabezado><Curva datos={ps.map((p) => p[4])} color="var(--verde)" unidad="m" izquierda={hora(v.inicio)} derecha={hora(v.fin)} /></Bloque>
+      <Bloque><Encabezado t="Altura">{v.altMin != null && <Explica>sube {num(v.subida)} m, baja {num(v.bajada)} m</Explica>}</Encabezado><Curva datos={ps.map((p) => p[4])} color="var(--verde)" unidad="m" rango={50} izquierda={hora(v.inicio)} derecha={hora(v.fin)} /></Bloque>
+      <MasDatos v={v} />
       <Linea />
       <Lista titulo="Compartir" pie="Los tres traen el recorrido. Compartilos sólo con quien quieras que lo vea.">
         <Fila nombre="Registro completo" detalle="Todos los datos y lo hablado con el OBD2, para revisar un problema" icono="estado" onClick={() => a.hacer(() => tablero.compartirRegistroViaje({ id }))} />
@@ -115,11 +117,12 @@ const PANEL = { lados: 48, arriba: 190, abajo: 290 };
 export function Repetir({ ids, activa }) {
   const a = usarAndar(), [peli, ponPeli] = useState(null), [ms, ponMs] = useState(0), [anda, ponAnda] = useState(false), [rapido, ponRapido] = useState(1), T = useRef(0), empezo = useRef(false);
   useEffect(() => { tablero.dia({ ids, tope: 2000 }).then(({ viajes }) => { const p = new Pelicula(viajes); if (p.sirve) ponPeli(p); else throw new Error(); }).catch(() => { a.volver(); a.avisar('No hay recorrido para mostrar'); }); }, []);
-  const mover = (x) => { T.current = x; ponMs(x); };
+  // El mapa y la barra siguen cada cuadro por su cuenta; los números, diez veces por segundo: armar toda la pantalla en cada cuadro la trababa.
+  const barra = useRef(null), tUi = useRef(0), mover = (x, ya = true) => { T.current = x; barra.current?.(x); const t = performance.now(); if (ya || t - tUi.current > 95) { tUi.current = t; ponMs(x); } };
   useEffect(() => {
     if (!anda || !activa) return; if (T.current >= peli.dura) mover(0); let vivo = true, antes = performance.now();
     tablero.despierta({ si: true });   // Mientras pasa, la pantalla no se apaga.
-    const f = (t) => { if (!vivo) return; const x = Math.min(peli.dura, T.current + Math.min(100, Math.max(0, t - antes)) * rapido); antes = t; mover(x); if (x >= peli.dura) ponAnda(false); else requestAnimationFrame(f); };
+    const f = (t) => { if (!vivo) return; const x = Math.min(peli.dura, T.current + Math.min(100, Math.max(0, t - antes)) * rapido); antes = t; mover(x, x >= peli.dura); if (x >= peli.dura) ponAnda(false); else requestAnimationFrame(f); };
     requestAnimationFrame(f); return () => { vivo = false; tablero.despierta({ si: false }); };
   }, [anda, rapido, activa]);
   const q = useMemo(() => peli?.en(ms), [peli, ms]), ultimo = useRef(null);
@@ -128,18 +131,18 @@ export function Repetir({ ids, activa }) {
   const dice = q.parada ? { t: `Parada ${q.parada.numero}, ${duracion(q.parada.duro)}`, d: `${hora(q.parada.desde)} a ${hora(q.parada.hasta)}`, c: 'var(--naranja)' } : q.fin ? { t: `${num(q.km, 1)} km, ${paradas(peli.paradas.length).toLowerCase()}`, d: `${hora(peli.nodos[0].hora)} a ${hora(peli.nodos.at(-1).hora)}`, c: 'var(--turquesa)' } : null;
   if (dice) ultimo.current = dice; const u = ultimo.current;
   return <div className="llena repite">
-    <MapaPelicula peli={peli} cuadro={q} sigue={anda} ritmo={rapido} aire={PANEL} alListo={() => { if (!empezo.current) { empezo.current = true; ponAnda(true); } }} />
+    <MapaPelicula peli={peli} T={T} sigue={anda} ritmo={rapido} aire={PANEL} alListo={() => { if (!empezo.current) { empezo.current = true; ponAnda(true); } }} />
     <div className="arriba" /><div className="flotan"><Redonda icono="cerrar" d="Cerrar" onClick={a.volver} /></div>
     <div className={`cartel ${dice ? 'si' : ''}`} style={{ '--tono': u?.c }}>{u && <><i /><div><div className="t-medio">{u.t}</div><Explica>{u.d}</Explica></div></>}</div>
     <div className="panel">
       <div className="fila-h entre" style={{ alignItems: 'baseline' }}><Numero v={num(q.km, 1)} u="km" tam={46} /><Numero v={num(q.vel)} u="km/h" tam={25} /><Numero v={hora(q.hora)} tam={25} /></div>
-      <Perfil p={peli} ms={ms} q={q} alMover={(x) => { ponAnda(false); mover(x); }} />
+      <Perfil p={peli} ms={ms} T={T} alCuadro={barra} alMover={(x) => { ponAnda(false); mover(x); }} />
       <div className="fila-h entre" style={{ marginTop: 10 }}><Boton tipo="texto" style={{ width: 84, color: 'var(--tinta)' }} onClick={() => ponRapido({ 1: 2, 2: 4, 4: 1 }[rapido])}>{rapido}×</Boton><Redonda icono={anda ? 'pausa' : 'play'} d={anda ? 'Pausar' : q.fin ? 'Ver de nuevo' : 'Seguir'} t={62} llena onClick={() => ponAnda(!anda)} /><span className="t-chico gris fila-h" style={{ width: 84, justifyContent: 'center', gap: 4, whiteSpace: 'nowrap' }}><Icono n="altimetro" t={18} />{num(q.alt)} m</span></div>
     </div>
   </div>;
 }
 /** La barra de la repetición es el perfil de altura del día: se llena al avanzar, lleva las paradas marcadas y se arrastra. */
-function Perfil({ p, ms, q, alMover }) {
+function Perfil({ p, ms, T, alCuadro, alMover }) {
   const W = 1000, base = 56, caja = useRef(null), baja = useRef(false), [w, ponW] = useState(350); useEffect(() => ponW(caja.current.clientWidth), []);
   const d = useMemo(() => {
     const alt = Array.from({ length: 160 }, (_, i) => p.en((p.dura * i) / 159).alt), hay = alt.filter((x) => x != null), a = hay.length ? Math.min(...hay) : 0;
@@ -148,12 +151,15 @@ function Perfil({ p, ms, q, alMover }) {
     let sumadas = 0; const cuando = p.paradas.map((x) => (p.nodos[x.nodo].km * p.msPorKm + PAUSA * sumadas++ + PAUSA / 2) / p.dura);
     return { y, borde, area: `${borde}L${W} ${base}L0 ${base}Z`, cuando };
   }, [p]);
-  const f = ms / p.dura, x = f * w, y = d.y(q.alt), ir = (e) => { const r = caja.current.getBoundingClientRect(); alMover(Math.trunc(p.dura * Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)))); };
+  // Al avanzar no se vuelve a armar: se mueve lo que hay.
+  const hecho = useRef(null), palo = useRef(null), bolas = useRef([]), poner = (t) => { const f = t / p.dura, x = f * w, y = d.y(p.en(t).alt); hecho.current.style.clipPath = `inset(0 ${((1 - f) * 100).toFixed(3)}% 0 0)`; palo.current.setAttribute('transform', `translate(${x.toFixed(2)} 0)`); const [l, a, b] = palo.current.children; l.setAttribute('y1', y); a.setAttribute('cy', y); b.setAttribute('cy', y); d.cuando.forEach((c, i) => bolas.current[i]?.setAttribute('r', (3.5 + 2.5 * (1 - Math.min(1, Math.abs(f - c) / 0.03))).toFixed(2))); };
+  useLayoutEffect(() => { alCuadro.current = poner; poner(T.current); });
+  const ir = (e) => { const r = caja.current.getBoundingClientRect(); alMover(Math.trunc(p.dura * Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)))); };
   const capa = (color, a1, a2) => <><path d={d.area} fill={color} opacity={a1} /><path d={d.borde} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" opacity={a2} /></>;
   return <svg ref={caja} className="perfil" role="slider" aria-label="Avance" aria-valuemin={0} aria-valuemax={p.dura} aria-valuenow={Math.round(ms)} onPointerDown={(e) => { baja.current = true; e.currentTarget.setPointerCapture(e.pointerId); ir(e); }} onPointerMove={(e) => baja.current && ir(e)} onPointerUp={() => { baja.current = false; }} onPointerCancel={() => { baja.current = false; }}>
     <svg width="100%" height="64" viewBox={`0 0 ${W} 64`} preserveAspectRatio="none">{capa('var(--borde)', 0.16, 0.7)}</svg>
-    <svg width={Math.max(0.01, x)} height="64" viewBox={`0 0 ${Math.max(0.01, f * W)} 64`} preserveAspectRatio="none">{capa('var(--turquesa)', 0.28, 1)}</svg>
-    {d.cuando.map((c, i) => <circle key={i} cx={c * w} cy={base} r={3.5 + 2.5 * (1 - Math.min(1, Math.abs(f - c) / 0.03))} fill="var(--naranja)" />)}
-    <line x1={x} x2={x} y1={y} y2={base} stroke="#fff" strokeOpacity=".5" strokeWidth="1.5" /><circle cx={x} cy={y} r="8" fill="#fff" /><circle cx={x} cy={y} r="5" fill="var(--turquesa)" />
+    <svg ref={hecho} width="100%" height="64" viewBox={`0 0 ${W} 64`} preserveAspectRatio="none">{capa('var(--turquesa)', 0.28, 1)}</svg>
+    {d.cuando.map((c, i) => <circle key={i} ref={(e) => { bolas.current[i] = e; }} cx={c * w} cy={base} fill="var(--naranja)" />)}
+    <g ref={palo}><line y2={base} stroke="#fff" strokeOpacity=".5" strokeWidth="1.5" /><circle r="8" fill="#fff" /><circle r="5" fill="var(--turquesa)" /></g>
   </svg>;
 }

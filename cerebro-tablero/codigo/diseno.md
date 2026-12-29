@@ -15,7 +15,10 @@
 - **La foto del día son sólo las calles**; el recorrido lo dibuja `Dibujado` encima, con el mismo `Encuadre`. El mapa de verdad se arma recién a los 1,5 s de abrir el día: hacerlo durante la entrada la traba.
 - En la repetición, la cámara se aleja según el ritmo (`Pelicula.cerca`): en un día de 200 km, de cerca, el auto se escapaba de la pantalla.
 - **La cámara se calcula acá** (`Encuadre`, con prueba): con el margen de MapLibre, al terminar la repetición quedaba lejísimos. Y `easeCamera`, no `animateCamera`, que se aleja y vuelve.
-- El auto y la línea de la repetición salen de una sola fuente del mapa: con dos, uno se adelantaba. La barra es el perfil de altura del día.
+- **El auto y la línea de la repetición los dibuja `estela.js`**, una capa propia adentro del mapa (3.4.0). Con una fuente GeoJSON había que rehacer la línea en otro hilo en cada paso, y el auto llegaba tarde y a los saltos. La línea se carga una vez y por cuadro cambia sólo hasta qué km se anduvo.
+- En la repetición, **React no se vuelve a armar en cada cuadro**: el mapa y la barra leen el milisegundo de una referencia (`T`), y los números cambian diez veces por segundo. La barra es el perfil de altura del día.
+- **La altura abarca al menos 50 metros** en todos los gráficos (pedido de Isaías): una zona llana no se dibuja como una montaña. Los demás datos del viaje tienen su mínimo en `RANGO` (`Detalle.jsx`).
+- **«Todos los datos» de un viaje** va plegado, por grupos, y cada dato se abre con su curva. Isaías pidió muchísimos datos, pero no a la vista.
 - **Viajes muestra días, no viajes.** Cada día lleva la foto de su recorrido (`FotoRecorrido`, se saca una vez y queda en la caché). Adentro: mapa, totales y, abajo de todo, los viajes con sus paradas.
 - **La repetición** (`Pelicula`, `Repetir`, `MapaPelicula`): avanza parejo según los km, dura entre 9 y 60 segundos, y en cada parada se detiene 1,6. `Pelicula` no sabe de mapas y tiene sus pruebas.
 - Las listas van en grupos de tarjetas casi pegadas (`Lista` y `Fila`), como en los Ajustes de Android.

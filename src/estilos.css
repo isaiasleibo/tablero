@@ -144,3 +144,11 @@ svg { display: block; flex: none; }
 .mono { font: 400 12px/18px monospace; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .g16 { gap: 16px; } .g14 { gap: 14px; } .g12 { gap: 12px; } .g10 { gap: 10px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; } }
+
+/* Lo que se abre al tocarlo, en su lugar. */
+.pliego { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .32s var(--suave); } .pliego.abierto { grid-template-rows: 1fr; } .pliego > div { overflow: hidden; min-height: 0; }
+.gira { transition: transform .32s var(--suave); color: var(--borde); margin-left: 8px; } .gira.si { transform: rotate(90deg); }
+.pliego .contenido { padding: 4px 0 26px; } .pliego .pliego .contenido { padding: 8px 0 20px; } .fila.chica { min-height: 54px; padding: 9px 0; } .grupo + .grupo { border-top: 1px solid var(--linea); }
+.reparto { display: flex; height: 12px; gap: 2px; border-radius: 6px; overflow: hidden; margin: 4px 0 12px; } .reparto > i { min-width: 3px; }
+.reparto-dice { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; font: 500 15px/22px Inter; } .reparto-dice > span:nth-child(odd)::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 10px; }
+.tabla { width: 100%; border-collapse: collapse; font: 500 15px/20px Inter; font-variant-numeric: tabular-nums; } .tabla th { font: 500 13px/18px Inter; color: var(--gris); text-align: right; padding: 0 0 8px; } .tabla td { text-align: right; padding: 9px 0; border-top: 1px solid var(--linea); } .tabla th:first-child, .tabla td:first-child { text-align: left; }

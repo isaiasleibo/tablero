@@ -140,7 +140,8 @@ class Dibujo(private val ctx: Context) {
         Clave.PENDIENTE -> { val m = v.maxOfOrNull { abs(it) } ?: 0.0; val t = listOf(5.0, 10.0, 20.0, 30.0).firstOrNull { it >= m } ?: 40.0; -t to t }
         else -> {
             val lo = floor((v.minOrNull() ?: 0.0) / 10) * 10; val mx = v.maxOrNull() ?: 0.0
-            lo to lo + 2 * (listOf(10, 20, 30, 40, 50, 100, 150, 200, 300, 500, 1000).firstOrNull { lo + 2 * it >= mx } ?: 2000)
+            // Una zona llana no se dibuja como una montaña.
+            lo to lo + 2 * (listOf(10, 20, 30, 40, 50, 100, 150, 200, 300, 500, 1000).filter { q != Clave.ALTURA || it >= 30 }.firstOrNull { lo + 2 * it >= mx } ?: 2000)
         }
     }
 

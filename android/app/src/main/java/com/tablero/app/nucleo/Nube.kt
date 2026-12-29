@@ -206,12 +206,16 @@ object Nube {
         iguales.clear(); return hubo
     }
 
+    /** El resumen de un viaje, para el celu que no lo grabó. */
+    fun bajarDetalle(uid: String): ByteArray? = if (hay) runCatching { pedir("GET", "/api/viaje/$uid/detalle").cuerpo }.getOrNull() else null
+    fun subirDetalle(uid: String, z: ByteArray) { if (hay) hilo.execute { runCatching { pedir("PUT", "/api/viaje/$uid/detalle", z) } } }
+
     /** Los recorridos, aparte porque pesan; y el registro completo, sólo si la persona aceptó compartirlo. */
     private fun archivos() {
         for (m in filas("SELECT id, uid, puntos FROM viaje WHERE fin IS NOT NULL AND sucio=0 AND puntos>0 ORDER BY id DESC LIMIT 300")) {
             val id = m["id"] as Long; val u = m["uid"] as String
             try {
-                if (m["puntos"] == 1L) pedir("PUT", "/api/viaje/$u/puntos", gz(base.puntos(id).joinToString("\n") { x -> listOf(x.t, x.lat, x.lon, x.vel, x.altura, x.nivel, x.rumbo, x.pendiente).joinToString(",") { it?.toString().orEmpty() } }.toByteArray()))
+                if (m["puntos"] == 1L) pedir("PUT", "/api/viaje/$u/puntos", gz(base.puntos(id).joinToString("\n") { x -> listOf(x.t, x.lat, x.lon, x.vel, x.altura, x.nivel, x.rumbo, x.pendiente).joinToString(",") { it?.toString().orEmpty() } }.toByteArray())).also { runCatching { Detalle.guardado(ctx, id) }.getOrNull()?.let { z -> pedir("PUT", "/api/viaje/$u/detalle", z) } }
                 else {
                     val ps = GZIPInputStream(pedir("GET", "/api/viaje/$u/puntos").cuerpo.inputStream()).bufferedReader().readLines().mapNotNull { l -> l.split(',').takeIf { it.size == 8 }?.let { x -> val n = { i: Int -> x[i].toDoubleOrNull() }; Punto(x[0].toLong(), n(1), n(2), n(3), n(4), n(5), n(6), n(7)) } }
                     base.writableDatabase.delete("punto", "viaje=?", arrayOf("$id")); base.guardarPuntos(id, ps); com.tablero.app.celu.Puente.avisarCambio()

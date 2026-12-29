@@ -508,6 +508,7 @@ object Nucleo {
         if (guarda) {
             base.borrarPuntosDesde(v.id, fin)
             base.actualizarViaje(v.id, resumen(v).apply { put("fin", fin) }); base.buscarParadas(v.id)
+            Thread { Detalle.ponerAlDia(ctx) }.start()
         } else {
             Registro.descartar(ctx, v.id, base, "corto"); base.borrarViaje(v.id)
             avisar("No se guardó: hiciste menos de 500 m")

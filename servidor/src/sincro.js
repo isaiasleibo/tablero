@@ -34,7 +34,7 @@ export function sincronizar(e, { desde = 0, cuenta, cambios = [] }) {
 
 /* ---------- los recorridos y los registros, comprimidos ---------- */
 export function guardarArchivo(e, viaje, que, datos) {
-  if (!UID.test(viaje) || !['puntos', 'registro'].includes(que)) throw new Falla(400, 'Pedido mal armado.');
+  if (!UID.test(viaje) || !['puntos', 'registro', 'detalle'].includes(que)) throw new Falla(400, 'Pedido mal armado.');
   if (!uno("SELECT 1 FROM objeto WHERE cuenta=? AND tipo='viaje' AND uid=? AND borrado=0", e.cuenta, viaje)) throw new Falla(404, 'Ese viaje no está.');
   // El registro completo es para mejorar la app: sólo con permiso.
   if (que === 'registro') conPermiso(e);

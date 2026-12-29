@@ -9,6 +9,7 @@ import noche from './calles/mapa-noche.json';
 import claro from './calles/mapa-dia.json';
 import { Explica, usarTam, usarVisto } from './piezas.jsx';
 import { distancia, encuadre } from './lib/pelicula.js';
+import { capa } from './estela.js';
 
 const Mapa = maplibre.Map;
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -130,41 +131,43 @@ export function MapaVivo({ aca, traza, abajo = 40, activa }) {
   return <div className="llena" ref={caja} />;
 }
 
-/** El mapa de la repetición: el camino que falta, apenas marcado; el hecho, encendido; y la cámara atrás del auto. */
-export function MapaPelicula({ peli, cuadro, sigue, ritmo, aire, alListo }) {
-  const caja = useRef(null), [listo, pon] = useState(false), [vivo, ponVivo] = useState(false), [fuera, ponFuera] = useState(false), estado = useRef({}); Object.assign(estado.current, { cuadro, ritmo });
-  const tramos = useMemo(() => { const g = []; for (const n of peli.nodos) (g[n.viaje] ??= []).push([n.lat, n.lon]); return g; }, [peli]), dentro = peli.paradas.filter((p) => p.dentro).map((p) => [peli.nodos[p.nodo].lat, peli.nodos[p.nodo].lon]);
+/** El mapa de la repetición: el camino que falta, apenas marcado; el hecho, encendido; y la cámara atrás del auto. `T` es una referencia al milisegundo: el mapa la mira solo, sin que la pantalla se vuelva a armar. */
+export function MapaPelicula({ peli, T, sigue, ritmo, aire, alListo }) {
+  const caja = useRef(null), [listo, pon] = useState(false), [vivo, ponVivo] = useState(false), [fuera, ponFuera] = useState(false), estado = useRef({}); estado.current.ritmo = ritmo;
+  const tramos = useMemo(() => { const g = []; for (const n of peli.nodos) (g[n.viaje] ??= []).push([n.lat, n.lon]); return g; }, [peli]), dentro = useMemo(() => peli.paradas.filter((p) => p.dentro).map((p) => [peli.nodos[p.nodo].lat, peli.nodos[p.nodo].lon]), [peli]), salida = useMemo(() => peli.en(0), [peli]);
   useEffect(() => { const t = setTimeout(() => ponVivo(true), 420), u = setTimeout(() => alListo(), 5000); return () => { clearTimeout(t); clearTimeout(u); }; }, []);
   useEffect(() => { if (listo) { const t = setTimeout(() => ponFuera(true), 850); return () => clearTimeout(t); } }, [listo]);
-  return <>{vivo && <Lienzo {...{ caja, tramos, dentro, aire, estado, peli, sigue }} alListo={() => { pon(true); alListo(); }} />}{!fuera && <div className={`tapa-mapa ${listo ? 'fuera' : ''}`}><Dibujado tramos={tramos} aire={aire} paradas={dentro} cuadro={peli.en(0)} /></div>}</>;
+  return <>{vivo && <Lienzo {...{ caja, tramos, dentro, aire, estado, peli, T, sigue }} alListo={() => { pon(true); alListo(); }} />}{!fuera && <div className={`tapa-mapa ${listo ? 'fuera' : ''}`}><Dibujado tramos={tramos} aire={aire} paradas={dentro} cuadro={salida} /></div>}</>;
 }
-function Lienzo({ caja, tramos, dentro, aire, estado, peli, sigue, alListo }) {
-  const [n, pon] = useState(0);
+function Lienzo({ caja, tramos, dentro, aire, estado, peli, T, sigue, alListo }) {
+  const [n, pon] = useState(0), dibujo = useRef({ q: peli.en(T.current), halo: 22, alfa: 0.25 });
   const r = usarMapa(caja, true, (m) => {
-    const c = css('--turquesa'), P = ['==', ['geometry-type'], 'Point'];
-    m.addSource('todo', { type: 'geojson', data: linea(tramos) }); m.addLayer(trazo('todo', c, 4, 0.3)); m.addSource('auto', { type: 'geojson', data: nada }); m.addLayer(trazo('hecho', c, 6, 1, 'auto'));
+    const c = css('--turquesa'), N = peli.nodos, d = dibujo.current, segmentos = N.slice(1).flatMap((b, i) => (b.viaje === N[i].viaje ? [[N[i].lat, N[i].lon, N[i].km, b.lat, b.lon, b.km]] : []));
+    m.addSource('todo', { type: 'geojson', data: linea(tramos) }); m.addLayer(trazo('todo', c, 4, 0.3)); m.addLayer(capa('hecho', segmentos, () => [{ radio: 3, color: c, hasta: d.q.km }]));
     for (const x of marcas(tramos, dentro)) { m.addSource(x.id, { type: 'geojson', data: punto(x.d) }); m.addLayer(circulo(x.id, x.color, x.borde)); }
-    // El auto y la línea salen de la misma fuente: si fueran dos, uno se adelantaría al otro.
-    m.addLayer({ id: 'halo', source: 'auto', type: 'circle', filter: P, paint: { 'circle-radius': 22, 'circle-color': c, 'circle-opacity': 0.25 } }); m.addLayer({ ...circulo('aca', c, '#fff', 9, 3.5, 'auto'), filter: P });
-    m.jumpTo(camara(tramos, caja.current.clientWidth, caja.current.clientHeight, aire)); pon(1); alListo();
-  });
+    m.addLayer(capa('auto', [], () => { const en = [d.q.lat, d.q.lon]; return [{ radio: d.halo, color: c, alfa: d.alfa, en }, { radio: 12.5, color: '#ffffff', en }, { radio: 9, color: c, en }]; }));
+    m.jumpTo(camara(tramos, caja.current.clientWidth, caja.current.clientHeight, aire)); pon(1);
+    // Arranca con las calles ya puestas: cargarlas mientras se acerca lo trababa. Con poca señal, no se espera.
+    let ya = false; const va = () => { if (!ya) { ya = true; alListo(); } }; m.once('idle', va); setTimeout(va, 1200);
+    // Los nombres se acomodan cada tanto y no todo el tiempo, y con dos puntos por píxel alcanza: se está moviendo.
+  }, { fadeDuration: 400, pixelRatio: Math.min(window.devicePixelRatio, 2) });
   useEffect(() => {
-    const m = r.current; if (!m) return; let vivo = true, visto = null;
-    const E = estado.current, poner = (q) => { if (q === visto) return; visto = q; m.getSource('auto')?.setData({ type: 'FeatureCollection', features: [linea(hasta(tramos, q)), punto([q.lat, q.lon])] }); };
+    const m = r.current, d = dibujo.current; if (!m) return; let vivo = true;
     for (const k of ['dragPan', 'scrollZoom', 'doubleClickZoom', 'touchZoomRotate']) m[k][sigue ? 'disable' : 'enable'](); m.touchZoomRotate.disableRotation();
+    const calma = () => { d.halo = 22; d.alfa = 0.25; };
     if (!sigue) {
-      if (E.cuadro.fin) m.easeTo({ ...camara(tramos, caja.current.clientWidth, caja.current.clientHeight, aire), duration: 1400 });
-      const f = () => { if (!vivo) return; poner(E.cuadro); requestAnimationFrame(f); }; f(); return () => { vivo = false; };
+      calma(); if (peli.en(T.current).fin) m.easeTo({ ...camara(tramos, caja.current.clientWidth, caja.current.clientHeight, aire), duration: 1400 });
+      let visto = null; const f = () => { if (!vivo) return; if (T.current !== visto) { visto = T.current; d.q = peli.en(visto); m.triggerRepaint(); } requestAnimationFrame(f); }; f(); return () => { vivo = false; };
     }
     // Arranca desde el plano general y se acerca; después lo sigue suave, sin temblar con cada punto.
-    let z = m.getZoom(), incl = m.getPitch(), { lat: la, lng: lo } = m.getCenter(), ab = m.getPadding().bottom ?? 0, i = 0, antes = performance.now(), parado = 0;
+    let z = m.getZoom(), incl = m.getPitch(), { lat: la, lng: lo } = m.getCenter(), ab = m.getPadding().bottom ?? 0, antes = performance.now(), parado = 0;
     const f = (ya) => {
       if (!vivo) return;
       // Por tiempo y no por cuadro: así va igual en un celu lento.
-      const ms = Math.min(100, Math.max(1, ya - antes)), k = ms / 16.7, lento = 1 - 0.965 ** k, rapido = 1 - 0.91 ** k, q = E.cuadro; antes = ya; if (i++ % 2 === 0) poner(q);
+      const ms = Math.min(100, Math.max(1, ya - antes)), k = ms / 16.7, lento = 1 - 0.965 ** k, rapido = 1 - 0.91 ** k, q = peli.en(T.current); antes = ya; d.q = q;
       // En la parada, una onda sale del auto y se apaga.
-      if (q.parada) { parado += ms; const o = (parado % 800) / 800; m.setPaintProperty('halo', 'circle-radius', 12 + 38 * o); m.setPaintProperty('halo', 'circle-opacity', 0.5 * (1 - o)); } else if (parado > 0) { parado = 0; m.setPaintProperty('halo', 'circle-radius', 22); m.setPaintProperty('halo', 'circle-opacity', 0.25); }
-      z += (peli.cerca(E.ritmo) - z) * lento; incl += (48 - incl) * lento; la += (q.lat - la) * rapido; lo += (q.lon - lo) * rapido; ab += (aire.abajo * 0.8 - ab) * lento;
+      if (q.parada) { parado += ms; const o = (parado % 800) / 800; d.halo = 12 + 38 * o; d.alfa = 0.5 * (1 - o); } else if (parado > 0) { parado = 0; calma(); }
+      z += (peli.cerca(estado.current.ritmo) - z) * lento; incl += (48 - incl) * lento; la += (q.lat - la) * rapido; lo += (q.lon - lo) * rapido; ab += (aire.abajo * 0.8 - ab) * lento;
       m.jumpTo({ center: [lo, la], zoom: z, pitch: incl, bearing: 0, padding: { top: 0, left: 0, right: 0, bottom: ab } }); requestAnimationFrame(f);
     };
     requestAnimationFrame(f); return () => { vivo = false; };

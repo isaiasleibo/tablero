@@ -37,7 +37,7 @@ export const servidor = createServer(async (q, r) => {
     if (q.method === 'GET' && Object.hasOwn(PAGINAS, u.pathname)) return manda(200, PAGINAS[u.pathname], 'text/html; charset=utf-8', { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", 'Cache-Control': 'public, max-age=600' });
     const k = `${q.method} ${u.pathname}`, f = RUTAS[k];
     if (f) return manda(200, JSON.stringify(await f(q, ABIERTAS.has(k) ? null : deLlave(q.headers.authorization)) ?? {}));
-    const a = /^\/api\/viaje\/([0-9a-f]{24})\/(puntos|registro)$/.exec(u.pathname);
+    const a = /^\/api\/viaje\/([0-9a-f]{24})\/(puntos|registro|detalle)$/.exec(u.pathname);
     if (a) { const e = deLlave(q.headers.authorization); if (q.method === 'PUT') { guardarArchivo(e, a[1], a[2], await cuerpo(q)); return manda(200, '{}'); } if (q.method === 'GET') return manda(200, leerArchivo(e.cuenta, a[1], a[2]), 'application/octet-stream'); }
     const s = q.method === 'PUT' && /^\/api\/suelto\/(\d{12,14})\/([a-z-]{3,20})$/.exec(u.pathname);
     if (s) { guardarSuelto(deLlave(q.headers.authorization), Number(s[1]), s[2], await cuerpo(q)); return manda(200, '{}'); }

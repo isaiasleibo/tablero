@@ -28,6 +28,9 @@ class Tiempo(val leido: Long, val temp: Double, val sensacion: Double?, val ciel
 /**
  * El clima de donde está el auto. Se pide cada 15 minutos, o antes si se anduvo mucho, y sólo con alguien mirando o un
  * viaje en marcha. Lo único que sale del celu es la zona: la ubicación redondeada a un kilómetro.
+ *
+ * El cielo de ahora es el que mide el aeropuerto más cercano, si hay uno a mano: los pronósticos son calculados, y pueden
+ * dar lluvia con el cielo despejado. Sin aeropuerto, y para lo que viene, vale lo que diga la mayoría de los modelos.
  */
 object Clima {
     private const val CADA = 15 * 60_000L
@@ -54,21 +57,51 @@ object Clima {
         }
     }
 
-    private fun pedir(la: Double, lo: Double): Tiempo {
-        val u = "https://api.open-meteo.com/v1/forecast?latitude=${"%.2f".format(java.util.Locale.US, la)}&longitude=${"%.2f".format(java.util.Locale.US, lo)}&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_gusts_10m,relative_humidity_2m" +
-            "&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&forecast_hours=13&forecast_days=6&timezone=auto&timeformat=unixtime"
+    private const val MODELOS = "ecmwf_ifs025,gfs_seamless,icon_seamless,gem_seamless,meteofrance_seamless"
+    private const val CERCA = 40.0
+    private fun bajar(u: String, ms: Int): String {
         val c = URL(u).openConnection() as HttpURLConnection
-        try { c.connectTimeout = 10_000; c.readTimeout = 10_000; if (c.responseCode != 200) error("contestó ${c.responseCode}"); return leer(c.inputStream.bufferedReader().readText(), ahora()) } finally { c.disconnect() }
+        try { c.connectTimeout = ms; c.readTimeout = ms; if (c.responseCode !in 200..204) error("contestó ${c.responseCode}"); return c.inputStream.bufferedReader().readText() } finally { c.disconnect() }
+    }
+    private fun pedir(la: Double, lo: Double): Tiempo {
+        fun n(x: Double, d: Int = 1) = "%.${d}f".format(java.util.Locale.US, x)
+        val visto = runCatching { medido(bajar("https://aviationweather.gov/api/data/metar?format=json&hours=2&bbox=${n(la - 0.5)},${n(lo - 0.6)},${n(la + 0.5)},${n(lo + 0.6)}", 6_000), la, lo, System.currentTimeMillis()) }.getOrNull()
+        val u = "https://api.open-meteo.com/v1/forecast?latitude=${"%.2f".format(java.util.Locale.US, la)}&longitude=${"%.2f".format(java.util.Locale.US, lo)}&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_gusts_10m,relative_humidity_2m" +
+            "&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&forecast_hours=13&forecast_days=6&timezone=auto&timeformat=unixtime&models=best_match,$MODELOS"
+        return leer(bajar(u, 10_000), ahora(), visto)
     }
 
-    fun leer(t: String, leido: Long): Tiempo {
+    /** Lo que se ve desde un aeropuerto, y cuál es. */
+    class Visto(val cielo: Cielo, val donde: String)
+    /** Los aeropuertos informan cada hora, o antes si cambia. Vale el último del más cercano que diga cómo está el cielo. */
+    fun medido(t: String, la: Double, lo: Double, ahora: Long): Visto? {
+        if (t.isBlank()) return null
+        val l = JSONArray(t).let { a -> List(a.length()) { a.getJSONObject(it) } }
+        fun km(o: JSONObject) = Math.hypot(la - o.getDouble("lat"), (lo - o.getDouble("lon")) * Math.cos(Math.toRadians(la))) * 111
+        return l.filter { ahora - it.getLong("obsTime") * 1000 < VENCE && km(it) < CERCA }.groupBy { it.getString("icaoId") }.values.map { x -> x.maxBy { it.getLong("obsTime") } }
+            .sortedBy(::km).firstNotNullOfOrNull { o -> cielo(o.optString("wxString"), if (o.isNull("cover")) null else o.getString("cover"))?.let { Visto(it, o.getString("icaoId")) } }
+    }
+    private fun cielo(tiempo: String, nubes: String?): Cielo? {
+        // «VC» es en los alrededores y «RE», hace un rato: ahí no está lloviendo.
+        val w = tiempo.split(' ').filter { !it.startsWith("VC") && !it.startsWith("RE") }; fun hay(vararg k: String) = w.any { x -> k.any { it in x } }
+        return when {
+            hay("TS") -> Cielo.TORMENTA; hay("FZRA", "FZDZ") -> Cielo.HIELO; hay("SN", "SG", "PL") -> Cielo.NIEVE; hay("SHRA") -> Cielo.CHAPARRONES; hay("RA") -> Cielo.LLUVIA; hay("DZ") -> Cielo.LLOVIZNA; hay("FG") -> Cielo.NIEBLA
+            else -> when (nubes) { "CAVOK", "CLR", "SKC", "NSC", "NCD", "FEW" -> Cielo.DESPEJADO; "SCT" -> Cielo.ALGO; "BKN", "OVC", "OVX" -> Cielo.NUBLADO; else -> null }
+        }
+    }
+    /** Lo que dice la mayoría: moja sólo si lo dicen más de la mitad, y dentro de cada grupo, el del medio. */
+    fun acuerdo(l: List<Int>): Cielo? { val (moja, seco) = l.partition { it >= 51 }; val g = (if (moja.size * 2 > l.size) moja else seco).sorted(); return g.getOrNull(g.size / 2)?.let(Cielo::de) }
+
+    fun leer(t: String, leido: Long, visto: Visto? = null): Tiempo {
         val j = JSONObject(t); val a = j.getJSONObject("current")
         fun num(o: JSONObject, k: String) = if (o.isNull(k)) null else o.getDouble(k)
         fun num(l: JSONArray?, i: Int) = if (l == null || i >= l.length() || l.isNull(i)) null else l.getDouble(i)
-        fun lista(o: JSONObject): (String) -> JSONArray? = { k -> o.optJSONArray(k) }
-        val h = lista(j.getJSONObject("hourly")); val d = lista(j.getJSONObject("daily")); val th = h("time")!!; val td = d("time")!!
-        return Tiempo(leido, a.getDouble("temperature_2m"), num(a, "apparent_temperature"), num(a, "weather_code")?.toInt()?.let(Cielo::de), a.optInt("is_day", 1) == 1, num(a, "wind_speed_10m"), num(a, "wind_gusts_10m"), num(a, "relative_humidity_2m")?.toInt(),
-            (0 until th.length()).mapNotNull { i -> Hora(th.getLong(i) * 1000, num(h("temperature_2m"), i) ?: return@mapNotNull null, num(h("precipitation_probability"), i)?.toInt(), num(h("weather_code"), i)?.toInt()?.let(Cielo::de), num(h("is_day"), i) != 0.0) },
-            (0 until td.length()).mapNotNull { i -> Dia(td.getLong(i) * 1000, num(d("temperature_2m_max"), i) ?: return@mapNotNull null, num(d("temperature_2m_min"), i) ?: return@mapNotNull null, num(d("precipitation_probability_max"), i)?.toInt(), num(d("weather_code"), i)?.toInt()?.let(Cielo::de)) }, "Open-Meteo")
+        fun lista(o: JSONObject): (String) -> JSONArray? = { k -> o.optJSONArray(k) ?: o.optJSONArray("${k}_best_match") }
+        fun cielo(o: JSONObject, i: Int) = acuerdo(MODELOS.split(',').mapNotNull { num(o.optJSONArray("weather_code_$it"), i)?.toInt() }) ?: num(lista(o)("weather_code"), i)?.toInt()?.let(Cielo::de)
+        val jh = j.getJSONObject("hourly"); val jd = j.getJSONObject("daily")
+        val h = lista(jh); val d = lista(jd); val th = h("time")!!; val td = d("time")!!
+        return Tiempo(leido, a.getDouble("temperature_2m"), num(a, "apparent_temperature"), visto?.cielo ?: (if (jh.has("weather_code_best_match")) cielo(jh, 0) else null) ?: num(a, "weather_code")?.toInt()?.let(Cielo::de), a.optInt("is_day", 1) == 1, num(a, "wind_speed_10m"), num(a, "wind_gusts_10m"), num(a, "relative_humidity_2m")?.toInt(),
+            (0 until th.length()).mapNotNull { i -> Hora(th.getLong(i) * 1000, num(h("temperature_2m"), i) ?: return@mapNotNull null, num(h("precipitation_probability"), i)?.toInt(), cielo(jh, i), num(h("is_day"), i) != 0.0) },
+            (0 until td.length()).mapNotNull { i -> Dia(td.getLong(i) * 1000, num(d("temperature_2m_max"), i) ?: return@mapNotNull null, num(d("temperature_2m_min"), i) ?: return@mapNotNull null, num(d("precipitation_probability_max"), i)?.toInt(), cielo(jd, i)) }, if (visto == null) "Open-Meteo" else "Open-Meteo, y el cielo de ahora, del aeropuerto más cercano (${visto.donde})")
     }
 }

@@ -129,6 +129,15 @@ class NucleoTest {
         val t = Clima.leer(j(2, "1,1,95"), 0); assertEquals("solnube", t.icono); assertNull(t.rafagas); assertEquals(2, t.horas.size); assertEquals(Cielo.TORMENTA, t.lluviaDesde(1_000_000)!!.cielo); assertNull(t.lluviaDesde(9_000_000)); assertNull(t.dias[1].cielo); assertNull(t.dias[1].lluvia)
         assertNull(Clima.leer(j(61, "61,61,61"), 0).lluviaDesde(1_000_000))   // si ya llueve, no avisa que va a llover
         assertThrows(org.json.JSONException::class.java) { Clima.leer("{}", 0) }
+        // El cielo de ahora es el medido, si hay un aeropuerto cerca y el dato es fresco.
+        val T = 1_798_578_000L; fun m(id: String, la: Double, cubre: String, tiempo: String? = null, hace: Long = 0) = """{"icaoId":"$id","obsTime":${T - hace},"lat":$la,"lon":-58.4,"cover":"$cubre","wxString":${tiempo?.let { "\"$it\"" }}}"""
+        fun ve(vararg l: String) = Clima.medido("[${l.joinToString(",")}]", -34.6, -58.4, T * 1000 + 60_000)
+        assertEquals("SABE" to Cielo.DESPEJADO, ve(m("SAEZ", -34.8, "OVC", "RA"), m("SABE", -34.56, "CAVOK"), m("SABE", -34.56, "OVC", "+TSRA", 3600))!!.let { it.donde to it.cielo })
+        assertEquals(Cielo.TORMENTA, ve(m("A", -34.6, "BKN", "+TSRA BR"))!!.cielo); assertEquals(Cielo.CHAPARRONES, ve(m("A", -34.6, "BKN", "-SHRA"))!!.cielo); assertEquals("en los alrededores no es acá", Cielo.ALGO, ve(m("A", -34.6, "SCT", "VCSH RERA"))!!.cielo)
+        assertNull("lejos", ve(m("A", -35.1, "CAVOK"))); assertNull("viejo", ve(m("A", -34.6, "CAVOK", null, 6000))); assertNull(Clima.medido("", 0.0, 0.0, 0)); assertEquals("si el más cercano no dice, el que sigue", "B", ve(m("A", -34.6, "?"), m("B", -34.7, "FEW"))!!.donde)
+        assertEquals(Cielo.LLOVIZNA, t.let { Clima.leer(j(2, "1,1,95"), 0, Clima.Visto(Cielo.LLOVIZNA, "SABE")) }.cielo)
+        // Buenos Aires, 29/12/2026 a las 18:15: uno solo daba lluvia y el cielo estaba despejado.
+        assertEquals(Cielo.ALGO, Clima.acuerdo(listOf(80, 0, 3, 0, 2))); assertEquals(Cielo.CHAPARRONES, Clima.acuerdo(listOf(80, 80, 0, 61, 3))); assertNull(Clima.acuerdo(emptyList()))
     }
 
     @Test fun `la autonomía no se cae en el primer km`() {

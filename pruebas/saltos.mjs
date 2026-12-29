@@ -1,0 +1,12 @@
+import { spawnSync, spawn } from 'node:child_process'; const f = process.argv[2], W = 540, H = 1200, Y0 = 250, Y1 = 700;
+const t = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', f]).stdout.toString().split('\n').map(parseFloat).filter((x) => x >= 0);
+const p = spawn('ffmpeg', ['-v', 'error', '-i', f, '-fps_mode', 'passthrough', '-vf', `scale=${W}:${H},crop=${W}:${Y1 - Y0}:0:${Y0}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']), h = Y1 - Y0, N = W * h * 3; let r = Buffer.alloc(0); const P = [];
+const uno = (b) => { const K = 34, S = new Int32Array((W + 1) * (h + 1)); let tot = 0; const m = (x, y) => { const i = (y * W + x) * 3; return Math.min(b[i], b[i + 1], b[i + 2]); };
+  for (let y = 0; y < h; y++) { let s = 0; for (let x = 0; x < W; x++) { if (m(x, y) > 215) { s++; tot++; } S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + s; } }
+  if (tot < 60) return null; let mejor = -1, X = 0, Y = 0; for (let y = 0; y + K <= h; y++) for (let x = 0; x + K <= W; x++) { const s = S[(y + K) * (W + 1) + x + K] - S[y * (W + 1) + x + K] - S[(y + K) * (W + 1) + x] + S[y * (W + 1) + x]; if (s > mejor) { mejor = s; X = x; Y = y; } }
+  let sx = 0, sy = 0, q = 0; for (let y = Y - 3; y < Y + K + 3; y++) for (let x = X - 3; x < X + K + 3; x++) if (x >= 0 && y >= 0 && x < W && y < h) { const v = Math.max(0, m(x, y) - 120); sx += v * x; sy += v * y; q += v; } return [sx / q * 2, sy / q * 2]; };
+for await (const c of p.stdout) { r = Buffer.concat([r, c]); while (r.length >= N) { P.push(uno(r)); r = r.subarray(N); } }
+const pct = (l, k) => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * k))] ?? NaN;
+for (const [n, a, b] of [['arranque', 2.2, 4.2], ['1x', 4.2, 7], ['4x', 8.2, 10.6]]) { const l = P.map((q, i) => ({ q, t: t[i] - t[0] })).filter((z) => z.t >= a && z.t < b), g = [], ac = [], v = [];
+  for (let i = 1; i < l.length; i++) { g.push((l[i].t - l[i - 1].t) * 1000); const A = l[i - 2]?.q, B = l[i - 1].q, C = l[i].q; if (B && C) v.push(Math.hypot(C[0] - B[0], C[1] - B[1])); if (A && B && C) ac.push(Math.hypot(C[0] - 2 * B[0] + A[0], C[1] - 2 * B[1] + A[1])); }
+  console.log(`  ${n.padEnd(9)} ${(l.length / (b - a)).toFixed(0)} cuadros/s, peor pausa ${Math.max(...g).toFixed(0)} ms, de más de 30: ${g.filter((x) => x > 30).length} | círculo en px: paso ${pct(v, 0.5).toFixed(2)}, temblor medio ${(ac.reduce((x, y) => x + y, 0) / ac.length).toFixed(2)}, peor ${pct(ac, 0.98).toFixed(1)}`); }

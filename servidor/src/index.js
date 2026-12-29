@@ -4,6 +4,7 @@ import { config } from './config.js';
 import { Falla, borrarCuenta, compartir, deLlave, desvincular, entrar, quien, sacarEquipo, verCuenta, vincular } from './cuentas.js';
 import { guardarArchivo, leerArchivo, sincronizar, vivo } from './sincro.js';
 import { admin } from './admin.js';
+import { PAGINAS } from './paginas.js';
 
 const MAX = 12e6;
 function cuerpo(q, max = MAX) { return new Promise((bien, mal) => { const l = []; let n = 0; q.on('data', (x) => { n += x.length; if (n > max) { l.length = 0; mal(new Falla(413, 'Es demasiado grande.')); } else l.push(x); }); q.on('end', () => bien(Buffer.concat(l))); q.on('error', mal); }); }
@@ -32,6 +33,7 @@ export const servidor = createServer(async (q, r) => {
   try {
     frenar(q, 'todo', 600);
     if (u.pathname === '/admin' || u.pathname.startsWith('/admin/')) return await admin(q, r, u, { json, manda });
+    if (q.method === 'GET' && Object.hasOwn(PAGINAS, u.pathname)) return manda(200, PAGINAS[u.pathname], 'text/html; charset=utf-8', { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", 'Cache-Control': 'public, max-age=600' });
     const k = `${q.method} ${u.pathname}`, f = RUTAS[k];
     if (f) return manda(200, JSON.stringify(await f(q, ABIERTAS.has(k) ? null : deLlave(q.headers.authorization)) ?? {}));
     const a = /^\/api\/viaje\/([0-9a-f]{24})\/(puntos|registro)$/.exec(u.pathname);

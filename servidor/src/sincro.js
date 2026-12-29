@@ -38,7 +38,7 @@ export function guardarArchivo(e, viaje, que, datos) {
   if (!uno("SELECT 1 FROM objeto WHERE cuenta=? AND tipo='viaje' AND uid=? AND borrado=0", e.cuenta, viaje)) throw new Falla(404, 'Ese viaje no está.');
   // El registro completo es para mejorar la app: sólo con permiso.
   if (que === 'registro' && !uno('SELECT comparte FROM cuenta WHERE id=?', e.cuenta).comparte) throw new Falla(403, 'La cuenta no comparte los registros.');
-  if (uno('SELECT coalesce(sum(length(datos)), 0) n FROM archivo WHERE cuenta=?', e.cuenta).n > 2e9) throw new Falla(507, 'La cuenta no tiene más lugar.');
+  if (uno('SELECT coalesce(sum(length(datos)), 0) n FROM archivo WHERE cuenta=?', e.cuenta).n > 5e8) throw new Falla(507, 'La cuenta no tiene más lugar.');
   hace('INSERT OR REPLACE INTO archivo VALUES(?, ?, ?, ?, ?)', e.cuenta, viaje, que, datos, Date.now());
 }
 export function leerArchivo(cuenta, viaje, que) { const a = uno('SELECT datos FROM archivo WHERE cuenta=? AND viaje=? AND que=?', cuenta, viaje, que); if (!a) throw new Falla(404, 'Todavía no se subió.'); return a.datos; }

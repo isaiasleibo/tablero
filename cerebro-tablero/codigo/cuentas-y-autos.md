@@ -19,5 +19,6 @@
 
 ## El servidor
 
+- **Está abierto a cualquiera** con cuenta de Google (pedido de Isaías, 29/12/2026), hasta 1.000 cuentas de 500 MB. Las páginas públicas están en `servidor/src/paginas.js`: **si cambia qué se guarda, a quién se le pide algo o cuánto duran las copias, hay que cambiar la política de privacidad**.
 - `servidor/`, en Node y SQLite. En `tablero.isaiasleibo.site`, puerto 4300, proceso `tablero-server`, datos en `/datos/tablero`.
 - Publicar: `git pull --ff-only` en `/projects/tablero` y `pm2 restart tablero-server`. Si cambió `servidor/package-lock.json`, antes `npm ci` en `servidor/`.

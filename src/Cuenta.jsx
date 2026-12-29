@@ -13,7 +13,7 @@ export function Cuenta({ f }) {
   const hace = (cual, g, dice) => a.hacer(async () => { ponVa(cual); try { const r = await g(); if (r?.juntar) preguntar(r.juntar); else if (!r?.cancelo) { if (r?.googles) pon(r); a.cambio(); if (dice) a.avisar(dice); } } finally { ponVa(''); } });
   if (!n.hay) return <Pagina titulo="Cuenta">
     <Explica style={{ fontSize: 16, lineHeight: '23px' }}>Con una cuenta tenés los mismos viajes, autos y cargas en todos tus celus. Si van dos en el auto, graba uno solo.</Explica>
-    <Lista><Fila nombre="Qué se guarda en el servidor" detalle="Tus viajes con su recorrido, tus autos y tus cargas. Sólo los ves vos, y los podés borrar cuando quieras." icono="info" /><Fila nombre="Sin cuenta, todo sigue igual" detalle="La app funciona completa y tus viajes no salen del celu." icono="escudo" /></Lista>
+    <Lista><Fila nombre="Qué se guarda en el servidor" detalle="Tus viajes con su recorrido, tus autos y tus cargas. No se comparten con nadie, y los podés borrar cuando quieras." icono="info" onClick={() => window.open('https://tablero.isaiasleibo.site/privacidad', '_blank')} /><Fila nombre="Sin cuenta, todo sigue igual" detalle="La app funciona completa y tus viajes no salen del celu." icono="escudo" /></Lista>
     <Boton disabled={!!va} onClick={() => hace('entrar', () => tablero.entrar(), 'Listo: tus viajes se están sincronizando')}>{va ? 'Entrando…' : 'Entrar con Google'}</Boton>
   </Pagina>;
   return <><Pagina titulo="Cuenta">

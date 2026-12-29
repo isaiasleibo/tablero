@@ -10,6 +10,7 @@ const entra = async (sub, nombre = 'Celu') => (await pide('POST', '/api/entrar',
 const uid = (n) => String(n).padStart(24, '0'), v = (n, inicio, fin, mas = {}) => ({ tipo: 'viaje', uid: uid(n), cambiado: Date.now() - 1000 + n, datos: { inicio, fin, km: 10, ...mas } }), H = 3600_000, sinc = async (k, d) => (await pide('POST', '/api/sincronizar', k, d)).d;
 
 test('sin llave no se ve nada', async () => { for (const [m, p] of [['GET', '/api/cuenta'], ['POST', '/api/sincronizar'], ['GET', `/api/viaje/${uid(1)}/puntos`], ['POST', '/api/borrar']]) a.equal((await pide(m, p)).c, 401, p); a.equal((await pide('GET', '/api/cuenta', 'f'.repeat(64))).c, 401); a.equal((await pide('GET', '/api/nada')).c, 404); });
+test('las páginas públicas', async () => { for (const [p, t] of [['/', /optativo/], ['/privacidad', /Borrar la cuenta/], ['/condiciones', /como está/]]) { const r = await fetch(B + p); a.equal(r.status, 200); a.match(await r.text(), t); } });
 test('lo de un celu llega al otro, y no a otra cuenta', async () => {
   const A = await entra('ana', 'POCO'), A2 = await entra('ana', 'Redmi'), O = await entra('otro'); const r = await sinc(A, { cambios: [{ tipo: 'auto', uid: uid(9), cambiado: 5, datos: { nombre: 'Rampage' } }, v(1, H, 2 * H)] }); a.equal(r.tomados.length, 2); a.equal(r.equipos, 2);
   const s = await sinc(A2, {}); a.deepEqual(s.cambios.map((x) => x.tipo), ['auto', 'viaje']); a.equal(s.cambios[1].datos.km, 10); a.equal((await sinc(A2, { desde: s.rev, cuenta: s.cuenta })).cambios.length, 0); a.equal((await sinc(O, {})).cambios.length, 0);

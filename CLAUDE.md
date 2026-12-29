@@ -19,4 +19,4 @@ La memoria del proyecto es la carpeta `cerebro-tablero/`. Esto se carga siempre:
 - Sin cuenta, todo queda en el celu. Sólo salen la zona para el clima y los pedidos de mapas. La sincronización que pidió Isaías el 29/12/2026 tiene que ser optativa y venir apagada.
 - Mismo paquete (`com.tablero.app`) y misma firma siempre. No desinstalar sin preguntar: borra los viajes.
 - Los emuladores viejos (`~/.local/bin/android-auto`, los dos DHU) no se modifican.
-- Subir a GitHub, sólo si Isaías lo pide.
+- El repo es público. Cada versión nueva se sube a GitHub (lo pidió Isaías el 29/12/2026), revisando antes que no vaya nada personal: mail, ubicaciones, fotos ni claves. Las ramas `historia-privada*` no se suben nunca.

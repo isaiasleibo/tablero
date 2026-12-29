@@ -431,15 +431,16 @@ class Dibujo(private val ctx: Context) {
     /** El velocímetro en su tarjeta. Tocarlo lleva a su gráfico. */
     private fun velocimetro(a: RectF) {
         caja(a)
-        // El clima, en la esquina que deja libre el arco.
-        Clima.actual()?.let { t ->
-            letra(c.texto, 66f, 700); val s = "${num(t.temp)}°"; val w = tx.measureText(s); val q = RectF(a.right - w - 150 * u, a.top, a.right, a.top + 116 * u); lleva(q, Seccion.CLIMA)
-            icono(DIBUJOS.getValue(t.icono), a.right - w - 74 * u, a.top + 58 * u, 72 * u, tinte(t.icono)); letra(c.texto, 66f, 700); texto(s, a.right - w - 26 * u, a.top + 81 * u)
-        }
-        lleva(a, Seccion.GRAFICOS)
         val v = d.valor(Clave.VELOCIDAD)
         val e = min(a.width() * 0.94f / 616, a.height() * 0.93f / 484) // un punto del dibujo de 616 × 484
         val x0 = a.centerX() - 308 * e; val y0 = a.centerY() - 242 * e
+        // El clima, adentro del arco y arriba del número: en la esquina lo tocaba. Va en la escala del arco, así no se pisan en ningún tamaño.
+        Clima.actual()?.let { t ->
+            letra(c.texto, 64 * e / u, 700); val s = "${num(t.temp)}°"; val w = tx.measureText(s); val an = 66 * e + 14 * e + w; val x = a.centerX() - an / 2; val y = y0 + 101 * e
+            lleva(RectF(x - 40 * e, y - 54 * e, x + an + 40 * e, y + 50 * e), Seccion.CLIMA)
+            icono(DIBUJOS.getValue(t.icono), x + 33 * e, y, 66 * e, tinte(t.icono)); letra(c.texto, 64 * e / u, 700); texto(s, x + 80 * e, y + 23 * e)
+        }
+        lleva(a, Seccion.GRAFICOS)
         val o = RectF(x0 + 33 * e, y0 + 33 * e, x0 + 583 * e, y0 + 583 * e)
         p.style = Paint.Style.STROKE; p.strokeWidth = 34 * e; p.strokeCap = Paint.Cap.ROUND
         p.color = c.pista; k.drawArc(o, 150f, 240f, false, p)

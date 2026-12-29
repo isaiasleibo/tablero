@@ -17,3 +17,4 @@ recursos/pantalla-rampage.jpg
 servidor/node_modules
 servidor/.env
 servidor/datos
+android/.kotlin/

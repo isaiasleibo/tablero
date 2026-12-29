@@ -109,25 +109,38 @@ function MapaFijo({ tramos, aire, paradas, alListo }) {
   return <div className="llena" ref={caja} />;
 }
 
-/** Dónde está el auto ahora, y lo que va del viaje. La cámara lo sigue. */
+/**
+ * Dónde está el auto ahora, y lo que va del viaje. El GPS avisa una vez por segundo: el auto va de un lugar al otro sin
+ * parar, con la cámara siempre encima y la línea saliendo de él. Con el auto en una fuente del mapa, saltaba al lugar
+ * nuevo y la cámara lo alcanzaba después.
+ */
 export function MapaVivo({ aca, traza, abajo = 40, activa }) {
-  const caja = useRef(null), primera = useRef(true), [listo, pon] = useState(0);
+  const caja = useRef(null), [listo, pon] = useState(0), g = useRef({ p: null, rastro: [], km: 0, cada: 1000, antes: 0, cola: null });
   const r = usarMapa(caja, false, (m) => {
-    const c = css('--turquesa'); for (const k of ['viaje', 'aca']) m.addSource(k, { type: 'geojson', data: nada });
-    m.addLayer(trazo('viaje', c, 5)); m.addLayer({ id: 'halo', source: 'aca', type: 'circle', paint: { 'circle-radius': 20, 'circle-color': c, 'circle-opacity': 0.22 } }); m.addLayer(circulo('aca', c, '#fff', 8, 3)); pon((x) => x + 1);
+    const c = css('--turquesa'), e = g.current; m.addSource('viaje', { type: 'geojson', data: nada }); m.addLayer(trazo('viaje', c, 5));
+    e.cola = capa('cola', [], () => (e.rastro.length > 1 ? [{ radio: 2.5, color: c, hasta: e.km }] : [])); m.addLayer(e.cola);
+    m.addLayer(capa('auto', [], () => (e.p ? [{ radio: 20, color: c, alfa: 0.22, en: e.p }, { radio: 11, color: '#ffffff', en: e.p }, { radio: 8, color: c, en: e.p }] : []))); pon((x) => x + 1);
   }, { center: [aca[1], aca[0]], zoom: 15.2 });
   // Quieto, el GPS tiembla unos metros: el punto no se mueve y el mapa no se vuelve a dibujar.
-  const visto = useRef(null), va = useRef(0); if (!visto.current || distancia(...visto.current, ...aca) > 0.006) visto.current = aca; const [la, lo] = visto.current;
+  const visto = useRef(null); if (!visto.current || distancia(...visto.current, ...aca) > 0.006) visto.current = aca; const [la, lo] = visto.current, hay = traza.length > 1;
+  // Los dos últimos puntos no van: pueden estar adelante del auto, que todavía está llegando. Esa punta la dibuja la cola.
+  useEffect(() => { const m = r.current; if (m && activa) m.getSource('viaje').setData(traza.length > 3 ? linea([traza.slice(0, -2)]) : nada); }, [traza.length, traza[0]?.[0], listo, activa]);
   useEffect(() => {
-    const m = r.current; if (!m || !activa) return;
-    m.getSource('viaje').setData(traza.length > 1 ? linea([traza]) : nada); m.getSource('aca').setData(punto([la, lo]));
-    const padding = { top: 0, left: 0, right: 0, bottom: abajo }, poner = (x, y) => m.jumpTo({ center: [y, x], zoom: 15.2, padding });
-    if (primera.current) { poner(la, lo); primera.current = false; return; }
+    const m = r.current, e = g.current; if (!m || !activa) return; let vivo = true;
+    const poner = (p) => { e.p = p; m.jumpTo({ center: [p[1], p[0]], zoom: 15.2, padding: { top: 0, left: 0, right: 0, bottom: abajo } }); };
+    const cola = (l) => { let km = 0; e.cola.poner(l.slice(1).map((b, i) => { const a = l[i], k = km; km += distancia(...a, ...b); return [...a, k, ...b, km]; })); return km; };
+    const t0 = performance.now(), lejos = !e.p || distancia(...e.p, la, lo) > 0.3;
+    // Recién abierto, o después de un rato sin mirar: aparece donde está.
+    if (lejos || !hay) e.rastro = hay ? traza.slice(-4) : [];
+    if (lejos) { if (hay) { e.rastro.push([la, lo]); e.km = cola(e.rastro); } e.antes = t0; poner([la, lo]); return; }
+    // Tarda lo que viene tardando en llegar cada aviso, y un poco más: si llegara antes, se quedaría esperando y se notaría.
+    if (e.antes) e.cada += (Math.min(2000, Math.max(400, t0 - e.antes)) - e.cada) * 0.3; e.antes = t0;
+    const de = e.p, dura = e.cada * 1.1; let kmA = 0, kmB = 0;
+    if (hay) { e.rastro.push(de); if (e.rastro.length > 240) e.rastro.shift(); kmB = cola([...e.rastro, [la, lo]]); kmA = kmB - distancia(...de, la, lo); e.km = kmA; } else e.rastro = [];
     // Va encendido todo el viaje: a 120 cuadros por segundo gastaría batería y no se nota. Con 30 alcanza.
-    const { lat, lng } = m.getCenter(), t0 = performance.now(); clearInterval(va.current);
-    va.current = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / 900); poner(lat + (la - lat) * k, lng + (lo - lng) * k); if (k >= 1) clearInterval(va.current); }, 33);
-    return () => clearInterval(va.current);
-  }, [la, lo, traza.length, listo, activa]);
+    let ultimo = 0; const f = (t) => { if (!vivo) return; const k = Math.min(1, Math.max(0, (t - t0) / dura)); if (t - ultimo > 30 || k >= 1) { ultimo = t; e.km = kmA + (kmB - kmA) * k; poner([de[0] + (la - de[0]) * k, de[1] + (lo - de[1]) * k]); } if (k < 1) requestAnimationFrame(f); };
+    requestAnimationFrame(f); return () => { vivo = false; };
+  }, [la, lo, hay, listo, activa]);
   return <div className="llena" ref={caja} />;
 }
 

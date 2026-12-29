@@ -1,0 +1,26 @@
+{
+  "name": "tablero",
+  "version": "3.1.2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test pruebas/unidad.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/app": "^8.1.3",
+    "@capacitor/core": "^8.7.2",
+    "@capacitor/haptics": "^8.0.3",
+    "maplibre-gl": "^5.24.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
+    "@vitejs/plugin-react": "^4.7.0",
+    "vite": "^6.4.6",
+    "puppeteer-core": "^24.0.0"
+  }
+}

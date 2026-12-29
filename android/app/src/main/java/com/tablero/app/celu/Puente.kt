@@ -1,0 +1,224 @@
+package com.tablero.app.celu
+
+import android.annotation.SuppressLint
+import android.appwidget.AppWidgetManager
+import android.content.*
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import com.getcapacitor.*
+import com.getcapacitor.annotation.CapacitorPlugin
+import com.tablero.app.*
+import com.tablero.app.auto.Permisos
+import com.tablero.app.datos.*
+import com.tablero.app.nucleo.*
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.*
+import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.Executors
+
+/** Un error para mostrar tal cual. */
+class Aviso(m: String) : Exception(m)
+
+/** El puente entre la interfaz del celu (`src/`) y [Nucleo]. No calcula nada: sólo cuenta y pide. */
+@CapacitorPlugin(name = "Tablero")
+class Puente : Plugin() {
+    private val n = Nucleo
+    // Capacitor atiende todo en un solo hilo: lo que tarda va aparte.
+    private val aparte = Executors.newSingleThreadExecutor()
+    private var enEspera: PluginCall? = null; private var pedido = "" to 0L
+    private lateinit var pedir: ActivityResultLauncher<Array<String>>
+    private val buscador by lazy { Buscador(context) }
+    private val cambio: () -> Unit = { notifyListeners("cambio", JSObject()) }
+
+    override fun load() {
+        cambios += cambio
+        pedir = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            n.acomodar()
+            // Si Android ya no muestra el cartel (se negó dos veces), contesta al instante: se abren los ajustes de la app.
+            val (id, t) = pedido; if (id.isNotEmpty() && !Permisos.tiene(context, id) && System.currentTimeMillis() - t < 400) runCatching { abrirApp() }
+            enEspera?.resolve(permisosJson()); enEspera = null
+        }
+    }
+    override fun handleOnDestroy() { cambios -= cambio; buscador.parar(); aparte.shutdown(); super.handleOnDestroy() }
+
+    private fun js(vararg p: Pair<String, Any?>) = JSObject().apply { p.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) } }
+    private fun js(m: Map<String, Any?>) = js(*m.toList().toTypedArray())
+    private fun lista(l: Iterable<Any?>) = JSArray().apply { l.forEach { put(it ?: JSONObject.NULL) } }
+    private fun js(c: Consumo?) = c?.let { js("valor" to it.valor, "fuente" to it.fuente, "medido" to it.medido) }
+    private fun js(a: Auto) = js("id" to a.id, "nombre" to a.nombre, "marca" to a.marca, "modelo" to a.modelo, "anio" to a.anio, "combustible" to a.combustible, "tanque" to a.tanque, "cilindrada" to a.cilindrada)
+    private fun PluginCall.larga(k: String): Long? = if (data.isNull(k)) null else data.optLong(k, -1).takeIf { it >= 0 }
+    private fun PluginCall.num(k: String): Double? = if (data.isNull(k)) null else data.optDouble(k).takeIf { !it.isNaN() }
+    private fun PluginCall.texto(k: String): String? = if (data.isNull(k)) null else data.optString(k).trim().ifEmpty { null }
+    private fun PluginCall.ids(): List<Long> = data.getJSONArray("ids").let { a -> List(a.length()) { a.getLong(it) } }
+    private fun PluginCall.probar(f: () -> Any?) { try { val r = f(); if (r is JSObject) resolve(r) else if (r != Despues) resolve() } catch (e: Exception) { reject((e as? Aviso)?.message ?: "Algo salió mal: ${e.message}", e) } }
+    /** Lo contesta otro, más tarde. */
+    private object Despues
+    private fun fondo(c: PluginCall, f: () -> Any?) = aparte.execute { c.probar(f) }
+    private fun nucleo(c: PluginCall, f: () -> Any?) = n.h.post { c.probar(f) }
+    private fun sinViaje() { if (n.viaje != null) throw Aviso("Primero terminá el viaje que se está grabando.") }
+
+    /** Lo que no cambia mientras la app está abierta. */
+    @PluginMethod fun arranque(c: PluginCall) {
+        listo = true
+        c.resolve(js("claves" to lista(Clave.entries.map { js("id" to it.id, "nombre" to it.nombre, "unidad" to it.unidad, "decimales" to it.decimales) }), "ventana" to (activity is VentanaCarga), "marca" to textoMarca(), "ajustes" to ajustesJson()))
+    }
+
+    /** Todo lo que se ve en un instante. El recorrido va sólo si creció desde el último pedido (`viaje` y `puntos`). */
+    @PluginMethod fun estado(c: PluginCall) = c.probar {
+        val datos = JSObject(); for (k in Clave.entries) n.datos.leer(k)?.let { datos.put(k.id, js("v" to it.valor, "f" to it.fuente.name)) }
+        val ds = n.viaje?.desnivel ?: n.desnivelVivo
+        js("datos" to datos, "hora" to System.currentTimeMillis(), "conectado" to n.conectado, "marca" to n.marcaAuto, "modelo" to n.modeloAuto, "anio" to n.anioAuto, "combustible" to n.combustibleAuto, "auto" to n.auto?.let(::js), "simulado" to n.simulado,
+            "rango" to n.ajustes.rango, "correccion" to n.ajustes.correccionAltura,
+            "obd" to js("estado" to n.obd.estado.name, "texto" to n.obd.estado.texto, "detalle" to n.obd.detalle, "protocolo" to n.obd.protocolo, "soportados" to n.obd.soportados.size, "equipo" to if (n.emulador && n.hayObd) "Simulado" else n.ajustes.obdEquipo?.let { n.ajustes.obdNombre ?: "Adaptador" }),
+            "instantaneo" to js(n.instantaneo), "promedio" to js(n.promedio), "precioLitro" to n.precioLitro,
+            "viaje" to n.viaje?.let { v -> val t = v.traza
+                js("id" to v.id, "inicio" to v.inicio, "km" to v.km, "velMax" to v.velMax, "consumo" to js(n.consumoViaje(v)), "cierraEn" to n.faltaParaCerrar(), "puntos" to t.size,
+                    "traza" to if (c.larga("viaje") == v.id && c.larga("puntos") == t.size.toLong()) null else lista(t.map { lista(it.toList()) })) },
+            "desnivel" to if (ds.min == null) JSObject() else js("min" to ds.min, "max" to ds.max, "subida" to ds.subida, "bajada" to ds.bajada),
+            "recarga" to n.ajustes.recarga?.let { js("litros" to it.litros, "antes" to it.antes, "despues" to it.despues, "hora" to it.hora, "lleno" to it.lleno) },
+            "clima" to Clima.actual()?.let { t -> js("leido" to t.leido, "temp" to t.temp, "sensacion" to t.sensacion, "icono" to t.icono, "cielo" to t.cielo?.nombre, "viento" to t.viento, "rafagas" to t.rafagas, "humedad" to t.humedad, "fuente" to t.fuente, "lluvia" to t.lluviaDesde(System.currentTimeMillis())?.let { js("t" to it.t, "cielo" to it.cielo?.nombre) },
+                "horas" to lista(t.horas.map { js("t" to it.t, "temp" to it.temp, "lluvia" to it.lluvia, "icono" to it.icono) }), "dias" to lista(t.dias.map { js("t" to it.t, "max" to it.max, "min" to it.min, "lluvia" to it.lluvia, "icono" to it.cielo?.icono, "cielo" to it.cielo?.nombre) })) },
+            "aviso" to n.aviso?.let { js("hora" to it.first, "texto" to it.second) })
+    }
+    @PluginMethod fun serie(c: PluginCall) = c.probar { js("serie" to lista(n.serie(Clave.porId.getValue(c.getString("clave")!!)))) }
+    /** Todos los datos que la app conoce, con el valor de cada fuente. */
+    @PluginMethod fun diagnostico(c: PluginCall) = c.probar { js("datos" to lista(Clave.entries.map { k -> js("id" to k.id, "fuentes" to lista(n.datos.fuentes(k).map { js("nombre" to it.fuente.nombre, "v" to it.valor) })) })) }
+
+    /* ---------- viajes ---------- */
+
+    private val CAMPOS = listOf("id", "inicio", "fin", "km", "segMov", "velMax", "litros", "precio", "medido", "fuente", "altMin", "altMax", "subida", "bajada", "simulado")
+    private fun viajeJs(m: Map<String, Any?>) = js(CAMPOS.associateWith { if (it == "fin") m[it] ?: m["inicio"] else m[it] } + ("paradas" to lista(n.base.paradas(m).map { js("desde" to it.desde, "hasta" to it.hasta, "lat" to it.lat, "lon" to it.lon) })))
+    @PluginMethod fun empezar(c: PluginCall) { n.empezar { c.resolve() } }
+    @PluginMethod fun detener(c: PluginCall) { n.detener { c.resolve(js("guardado" to it)) } }
+    @PluginMethod fun viajes(c: PluginCall) = fondo(c) { js("viajes" to lista(n.base.viajes(n.auto?.id).map(::viajeJs))) }
+    /** El dibujo de cada viaje, para las listas: [lat, lon]. */
+    @PluginMethod fun trazos(c: PluginCall) = fondo(c) { js("trazos" to lista(c.ids().map { id -> lista(n.base.recorrido(id, 160).map { lista(it.toList()) }) })) }
+    /** Los viajes de un día, del primero al último: [hora, lat, lon, velocidad, altura]. Entre todos, no más de `tope` puntos; el archivo exportado los lleva todos. */
+    @PluginMethod fun dia(c: PluginCall) = fondo(c) {
+        val l = c.ids().mapNotNull { n.base.viaje(it) }.sortedBy { it["inicio"] as Long }.map { it to n.base.puntos(it["id"] as Long) }; val tope = c.getInt("tope", 1000)!!
+        val cada = (l.sumOf { it.second.size } + tope - 1) / tope
+        js("viajes" to lista(l.map { (v, ps) -> js("viaje" to viajeJs(v), "puntos" to lista(ps.filterIndexed { i, _ -> cada <= 1 || i % cada == 0 || i == ps.size - 1 }.map { lista(listOf(it.t, it.lat, it.lon, it.vel, it.altura)) })) }))
+    }
+    @PluginMethod fun borrarViaje(c: PluginCall) = fondo(c) { val id = c.larga("id")!!; n.base.borrarViaje(id); Registro.borrar(id) }
+    private fun compartir(f: File, tipo: String) = activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(tipo).putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
+    @PluginMethod fun exportar(c: PluginCall) = fondo(c) {
+        val id = c.larga("id")!!; val f = c.getString("formato")!!; require(f == "gpx" || f == "csv")
+        val v = n.base.viaje(id) ?: throw Aviso("Ese viaje ya no está"); val cuando = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date(v["inicio"] as Long)); val ps = n.base.puntos(id)
+        val dir = File(context.cacheDir, "exportados").apply { deleteRecursively(); mkdirs() }
+        compartir(File(dir, "viaje_$cuando.$f").apply { writeText(if (f == "gpx") Exportar.gpx("Viaje $cuando", ps) else Exportar.csv(ps)) }, if (f == "gpx") "application/gpx+xml" else "text/csv")
+    }
+    /** Todo lo que se registró de un viaje, también si sigue en marcha. */
+    @PluginMethod fun compartirRegistroViaje(c: PluginCall) = fondo(c) { compartir(Registro.comprimir(context, c.larga("id")!!, n.base), "application/zip") }
+    /** Mientras se repite un viaje, la pantalla no se apaga. */
+    @PluginMethod fun despierta(c: PluginCall) { val si = c.getBoolean("si", false)!!; activity.runOnUiThread { activity.window.run { if (si) addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }; c.resolve() }
+
+    /* ---------- autos y cargas ---------- */
+
+    @PluginMethod fun autos(c: PluginCall) = fondo(c) { js("autos" to lista(n.base.autos().map(::js))) }
+    @PluginMethod fun guardarAuto(c: PluginCall) = fondo(c) {
+        val id = c.larga("id")
+        val nuevo = n.base.guardarAuto(id, ContentValues().apply {
+            put("nombre", c.texto("nombre") ?: c.texto("modelo") ?: "Mi auto"); put("marca", c.texto("marca")); put("modelo", c.texto("modelo")); put("anio", c.num("anio")?.toInt()); put("combustible", c.texto("combustible"))
+            put("tanque", c.num("tanque")?.takeIf { it > 0 }); put("cilindrada", c.num("cilindrada")?.takeIf { it in 0.5..9.0 })
+        })
+        nucleo(c) { if (id == null) n.elegirAuto(nuevo) else n.releerAuto() }; Despues
+    }
+    @PluginMethod fun elegirAuto(c: PluginCall) = nucleo(c) { sinViaje(); n.elegirAuto(c.larga("id")!!) }
+    @PluginMethod fun borrarAuto(c: PluginCall) = nucleo(c) { sinViaje(); n.base.borrarAuto(c.larga("id")!!); n.releerAuto() }
+
+    @PluginMethod fun cargas(c: PluginCall) = fondo(c) {
+        val a = n.auto; val cs = a?.let { n.base.cargas(it.id) } ?: emptyList(); val tr = if (a == null) emptyList() else Cargas.tramos(cs) { d, h -> n.base.andado(a.id, d, h) }
+        js("cargas" to lista(cs.map { js("id" to it.id, "hora" to it.hora, "litros" to it.litros, "precio" to it.precio, "lleno" to it.lleno, "odometro" to it.odometro) }), "tramos" to js(tr.associate { "${it.hasta.id}" to it.l100 }), "promedio" to js(Cargas.promedio(tr)))
+    }
+    @PluginMethod fun guardarCarga(c: PluginCall) = fondo(c) {
+        val a = n.auto ?: throw Aviso("Primero cargá los datos del auto."); val litros = c.num("litros")?.takeIf { it > 0 && it < 500 } ?: throw Aviso("Revisá los litros."); val id = c.larga("id")
+        n.base.guardarCarga(id, ContentValues().apply { put("auto", a.id); put("t", c.larga("hora") ?: System.currentTimeMillis()); put("litros", litros); put("precio", c.num("precio")?.takeIf { it > 0 }); put("lleno", if (c.getBoolean("lleno", false)!!) 1 else 0); put("odometro", c.num("odometro")?.takeIf { it > 0 }) })
+        nucleo(c) { if (id == null) n.descartarRecarga(); n.recalcularCargas(); avisarCambio() }; Despues
+    }
+    @PluginMethod fun borrarCarga(c: PluginCall) = fondo(c) { n.base.borrarCarga(c.larga("id")!!); nucleo(c) { n.recalcularCargas(); avisarCambio() }; Despues }
+    @PluginMethod fun noCargue(c: PluginCall) = c.probar { n.descartarRecarga() }
+    @PluginMethod fun aguja(c: PluginCall) = fondo(c) { Registro.aguja(c.getInt("octavos")!!.coerceIn(0, 8)) }
+    @PluginMethod fun ponerWidget(c: PluginCall) = c.probar {
+        val m = context.getSystemService(AppWidgetManager::class.java)
+        if (!m.isRequestPinAppWidgetSupported || !m.requestPinAppWidget(ComponentName(context, WidgetCarga::class.java), null, null)) throw Aviso("Agregalo a mano: mantené apretada la pantalla de inicio, Widgets, Tablero.")
+    }
+    @PluginMethod fun cerrarVentana(c: PluginCall) { c.texto("texto")?.let { t -> activity.runOnUiThread { Toast.makeText(context.applicationContext, t, Toast.LENGTH_SHORT).show() } }; c.resolve(); activity.finish() }
+
+    /* ---------- ajustes ---------- */
+
+    private fun ajustesJson() = n.ajustes.let { js("iniciarAuto" to it.iniciarAuto, "espera" to it.espera, "avisarCarga" to it.avisarCarga, "tema" to it.tema, "asistente" to it.asistente, "tactil" to it.tactil, "rango" to it.rango) }
+    @PluginMethod fun ajustes(c: PluginCall) = c.resolve(ajustesJson())
+    @PluginMethod fun ponerAjuste(c: PluginCall) = c.probar {
+        val a = n.ajustes; fun si() = c.getBoolean("valor")!!
+        when (c.getString("cual")) {
+            "iniciarAuto" -> a.iniciarAuto = si(); "avisarCarga" -> a.avisarCarga = si(); "asistente" -> a.asistente = si(); "tactil" -> com.tablero.app.auto.ServicioTactil.prender(context, si())
+            "espera" -> a.espera = c.getInt("valor")!!.coerceIn(1, 60); "rango" -> a.rango = c.getInt("valor")!!.takeIf { it in Nucleo.RANGOS } ?: 300; "tema" -> a.tema = c.getString("valor")!!
+            else -> throw Aviso("Ajuste desconocido")
+        }
+        n.acomodar(); ajustesJson()
+    }
+    @PluginMethod fun corregirAltura(c: PluginCall) { n.corregirAltura(c.num("altura")) { if (it) c.resolve() else c.reject("Todavía no hay altura para corregir. Esperá la señal del GPS.") } }
+
+    /* ---------- permisos y pantallas de Android ---------- */
+
+    private fun permisosJson() = js("permisos" to lista(Permisos.estado(context).map { js("id" to it.first, "nombre" to it.second, "si" to it.third) }))
+    @PluginMethod fun permisos(c: PluginCall) = c.resolve(permisosJson())
+    @SuppressLint("BatteryLife")
+    @PluginMethod fun pedirPermiso(c: PluginCall) = c.probar {
+        val id = c.getString("id")!!; val p = Permisos.de(id)
+        if (id == "bateria") activity.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
+        if (p.isEmpty() || Permisos.tiene(context, id)) return@probar permisosJson()
+        enEspera?.resolve(permisosJson()); enEspera = c; pedido = id to System.currentTimeMillis(); activity.runOnUiThread { pedir.launch(p) }; Despues
+    }
+    private fun abrirApp() = activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+    /** Las pantallas de Android, y las propias de cada marca, que son las que cierran las apps de fondo. */
+    @PluginMethod fun abrirAjuste(c: PluginCall) = c.probar {
+        when (c.getString("cual")) {
+            "bluetooth" -> activity.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            "marca" -> {
+                for ((p, x) in listOf(
+                    "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity", "com.samsung.android.lool" to "com.samsung.android.sm.ui.battery.BatteryActivity",
+                    "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity", "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+                    "com.oplus.safecenter" to "com.oplus.safecenter.permission.startup.StartupAppListActivity", "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+                )) if (runCatching { activity.startActivity(Intent().setComponent(ComponentName(p, x))) }.isSuccess) return@probar null
+                abrirApp()
+            }
+            else -> abrirApp()
+        }
+    }
+    private fun textoMarca() = when (Build.MANUFACTURER.lowercase()) {
+        "xiaomi", "redmi", "poco" -> "En «Inicio automático» activá Tablero. Después, en la información de la app: Batería, «Sin restricciones». Y en Recientes, mantené apretada Tablero y tocá el candado."
+        "huawei", "honor" -> "En «Inicio de aplicaciones», poné Tablero en manual y activá las tres opciones."
+        "samsung" -> "En Batería, «Límites de uso en segundo plano», agregá Tablero a «Apps que nunca se suspenden»."
+        else -> "En la información de la app, dejá la batería sin restricciones."
+    }
+
+    /* ---------- OBD2 ---------- */
+
+    @PluginMethod fun equipos(c: PluginCall) = c.probar {
+        if (c.getBoolean("buscar", false)!!) buscador.buscar()
+        js("falta" to buscador.falta(), "buscando" to buscador.buscando, "equipos" to lista(buscador.equipos().map { js("nombre" to it.nombre, "mac" to it.mac, "cerca" to it.cerca, "parece" to it.parece, "elegido" to it.elegido) }))
+    }
+    @PluginMethod fun pararBusqueda(c: PluginCall) = c.probar { buscador.parar() }
+    @PluginMethod fun elegirEquipo(c: PluginCall) = c.probar { val mac = c.getString("mac")!!; buscador.elegir(if (mac == "wifi") null else buscador.equipos().firstOrNull { it.mac == mac } ?: throw Aviso("Ese equipo ya no está.")) }
+    @PluginMethod fun dejarObd(c: PluginCall) = c.probar { n.ajustes.obdEquipo = null; n.ajustes.obdNombre = null; n.reiniciarObd() }
+    @PluginMethod fun reintentar(c: PluginCall) = c.probar { n.obd.reintentar() }
+    @PluginMethod fun registroObd(c: PluginCall) = c.probar { js("texto" to n.obd.registro()) }
+    @PluginMethod fun compartirRegistro(c: PluginCall) = c.probar { activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, n.obd.registro()), null)) }
+
+    companion object {
+        /** La interfaz ya arrancó: se puede sacar la pantalla de inicio. */
+        @Volatile var listo = false
+        private val cambios = CopyOnWriteArraySet<() -> Unit>()
+        /** Algo guardado cambió por fuera de la pantalla que se ve: la ventana del widget, con la app abierta atrás. */
+        fun avisarCambio() = cambios.forEach { it() }
+    }
+}

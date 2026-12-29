@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Android Auto sin celu: abre el Android virtual «tablero» y le conecta el emulador del auto, andando y con OBD2 simulado.
+#   virtual [chica] [opciones de simulador.py]     chica: pantalla de 800 × 480, con la app a pantalla completa
+#   virtual instalar     compila la versión de depuración y la instala en el Android virtual
+set -e
+AQUI="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"; SDK="$HOME/Android/Sdk"; A="adb -s emulator-5580"; G=com.google.android.projection.gearhead
+# Que adb no toque un celu enchufado: en modo auto le pediría autorizar la depuración y cortaría su emulador.
+pgrep -x adb >/dev/null || adb --one-device ninguno start-server >/dev/null 2>&1 || true
+if ! $A get-state >/dev/null 2>&1; then
+  echo "Abriendo el Android virtual…"
+  nohup "$SDK/emulator/emulator" -avd tablero -no-snapshot -no-boot-anim -gpu auto -port 5580 >/dev/null 2>&1 &
+fi
+for i in $(seq 90); do [ "$($A shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 1; done
+if [ "${1:-}" = instalar ]; then (cd "$AQUI/../android" && ./gradlew --console=plain -q assembleDebug); exec $A install -r -g "$AQUI/../android/app/build/outputs/apk/debug/app-debug.apk"; fi
+INI="$AQUI/headunit.ini"
+if [ "${1:-}" = chica ]; then shift; INI="$(mktemp --suffix=.ini)"; sed 's/^resolution.*/resolution = 800x480/; s/^marginheight.*//; s/^dpi.*/dpi = 160/' "$AQUI/headunit.ini" > "$INI"; fi
+escucha() { $A shell 'ss -ltn 2>/dev/null' | grep -q ':5277'; }
+boton() { $A shell 'uiautomator dump /sdcard/u.xml >/dev/null 2>&1; cat /sdcard/u.xml' | python3 -I -c 'import re,sys
+for n in re.findall("<node [^>]*>", sys.stdin.read()):
+    if sys.argv[1] in n: b=list(map(int,re.findall(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n)[0])); print((b[0]+b[2])//2,(b[1]+b[3])//2); break' "$1"; }
+# El servidor se prende desde el menú de Android Auto; no hay otra forma.
+for i in 1 2 3 4 5; do
+  escucha && break
+  $A shell am start -a $G.SETTINGS -p $G >/dev/null; sleep 3
+  P="$(boton 'More options')"; [ -n "$P" ] || continue; $A shell input tap $P; sleep 1.5
+  P="$(boton 'Start head unit server')"; [ -n "$P" ] && $A shell input tap $P; sleep 2; $A shell input keyevent HOME
+done
+escucha || { echo "No arrancó el servidor de Android Auto."; exit 1; }
+$A forward tcp:5277 tcp:5277 >/dev/null
+cd "$SDK/extras/google/auto"
+exec python3 "$AQUI/simulador.py" --obd --marcha "$@" -- ./desktop-head-unit --adb=5277 -c "$INI"

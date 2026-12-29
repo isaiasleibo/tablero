@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="carga" android:enabled="true" android:icon="@drawable/ic_atajo_carga" android:shortcutShortLabel="@string/anotar_carga">
+        <intent android:action="com.tablero.app.CARGA" android:targetPackage="com.tablero.app" android:targetClass="com.tablero.app.VentanaCarga" />
+    </shortcut>
+</shortcuts>

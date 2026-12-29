@@ -1,0 +1,16 @@
+*.apk
+android/keystore.properties
+android/*.keystore
+android/*.jks
+CLAUDE.local.md
+
+*.log
+__pycache__
+node_modules
+dist
+capturas
+.vite
+
+# No se publican: la librería no es nuestra, y la foto es de la camioneta.
+android/app/libs/aauto.aar
+recursos/pantalla-rampage.jpg

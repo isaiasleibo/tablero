@@ -1,0 +1,32 @@
+# Diseño
+
+- **El celu es una web con Capacitor** (`src/`, React y CSS) desde la 3.0.0: Isaías quiere controlar los estilos con HTML y CSS. Todos los estilos están en `src/estilos.css`; las piezas, en `piezas.jsx`; los mapas (MapLibre GL), en `mapas.jsx`. Entre la 2.0.0 y la 2.8.3 fue Compose: está en git. Donde estas notas nombren algo de Compose, el equivalente web conserva el nombre.
+- **Una clase de CSS nueva: antes, buscar que no exista.** Al pasar a CSS chocaron cuatro (`llena`, `barra`, `cabeza`, `adentro`).
+- `node pruebas/pantallas.mjs` saca todas las pantallas en `capturas/` (con `--mapas`, las calles de verdad; con un nombre, sólo ésas). La muestra está en `src/muestra.js`.
+- **Clima**: en el celu va sobre el mapa, bajo los avisos de conexión; en el auto, en la esquina que deja el arco del velocímetro. Isaías pidió que se viera en Inicio sin sacar nada.
+- **Gráficos del auto** (3.1.0): uno principal y los otros tres abajo; tocar uno lo pone de principal, y tocar el principal lleva a su sección.
+- Colores: en `estilos.css` (celu) y en `Paleta` de `auto/Dibujo.kt` (auto). El turquesa es el mismo; hay una opción para usar los del fondo de pantalla.
+- **Estilo del celu** (2.6.0): nada que se vea de Android. Sin tarjetas apiladas, círculos de color, ondas al tocar, botón flotante, carteles del sistema ni colores del fondo de pantalla. Los bloques van sobre el fondo, separados por una línea (`Bloque`, `Lista`); el botón principal es blanco (negro de día); el turquesa queda para el recorrido y lo vivo. Elegir y confirmar, con `Hoja`; fecha y hora, con `Rueda`. De Material quedan sólo `Text`, `Icon` y los colores.
+- **El mapa es de Tablero**: `recursos/mapas.mjs` pinta las capas de OpenFreeMap y deja `src/calles/mapa-noche.json` y `mapa-dia.json`. El suelo del mapa y `fondo` (`Tema.kt`) son el mismo color, para que se fundan: se cambian juntos. Al tocar el estilo, subir el número en `FotoRecorrido`, o quedan las fotos viejas.
+- **Inicio** muestra la velocidad andando, y el último día con su botón de repetir cuando está parado.
+- **Movimiento** (`Movimiento.kt`): la seña es la línea del recorrido, que se dibuja sola (mapas, lista, etapas del día, gráficos, barra de abajo). Todas las animaciones terminan: con la app quieta tienen que dar 0 cuadros. Y corren al dibujar (`graphicsLayer`, `drawWithCache`), sin volver a componer.
+- **Los avisos van arriba** (`Avisos`), encima de todo, y se empujan hacia arriba para sacarlos. Lo pidió Isaías: abajo tapaban los botones.
+- **Toda pantalla que se desplaza lleva `Techo` y `Piso`**: se desvanece arriba y abajo, y abajo el desvanecido se va al llegar al final. Isaías lo pidió: sin eso no se nota que hay más.
+- **La foto del día son sólo las calles**; el recorrido lo dibuja `Dibujado` encima, con el mismo `Encuadre`. El mapa de verdad se arma recién a los 1,5 s de abrir el día: hacerlo durante la entrada la traba.
+- En la repetición, la cámara se aleja según el ritmo (`Pelicula.cerca`): en un día de 200 km, de cerca, el auto se escapaba de la pantalla.
+- **La cámara se calcula acá** (`Encuadre`, con prueba): con el margen de MapLibre, al terminar la repetición quedaba lejísimos. Y `easeCamera`, no `animateCamera`, que se aleja y vuelve.
+- El auto y la línea de la repetición salen de una sola fuente del mapa: con dos, uno se adelantaba. La barra es el perfil de altura del día.
+- **Viajes muestra días, no viajes.** Cada día lleva la foto de su recorrido (`FotoRecorrido`, se saca una vez y queda en la caché). Adentro: mapa, totales y, abajo de todo, los viajes con sus paradas.
+- **La repetición** (`Pelicula`, `Repetir`, `MapaPelicula`): avanza parejo según los km, dura entre 9 y 60 segundos, y en cada parada se detiene 1,6. `Pelicula` no sabe de mapas y tiene sus pruebas.
+- Las listas van en grupos de tarjetas casi pegadas (`Lista` y `Fila`), como en los Ajustes de Android.
+- Los íconos salen todos de `recursos/iconos.mjs`: `node recursos/iconos.mjs`.
+- Las pantallas dibujan una `Foto` de los datos, sacada dos veces por segundo, y le piden todo a `Acciones`. No hablan con `Nucleo` por su cuenta, salvo ajustes y series.
+- El mapa es MapLibre nativo con OpenFreeMap: sin clave. Sin internet queda el recorrido solo. 
+- **Números para escribir**: `CampoNumero` pone los puntos de los miles y la coma mientras se escribe; un punto tecleado pasa a coma. La plata lleva $ adelante.
+- El diseño del auto lo hizo Isaías en Claude Design; las 14 pantallas están en `recursos/diseno/*.dc.html`. Antes de tocar una sección, mirar la suya.
+- El consumo siempre lleva «Medido» o «Estimado» y su fuente.
+- **Lo que se ve bien en la PC, en la camioneta no se lee**: mirar siempre el diseño pegado en la foto de la pantalla real (`recursos/pantalla-rampage.jpg`, con `python3 recursos/en-el-auto.py captura.png`). Sale de `CapturasTest`, tamaño 1166.
+- **En el auto, pocos datos y enormes**: Isaías no leía nada con la letra anterior. En el diseño ancho van íconos y no rótulos, y las secciones del costado no llevan título. Etiquetas de 38 a 44 unidades y números de media tarjeta, cuatro datos por pantalla. Antes de sumar un dato, sacar otro. Los dibujos de muestra salen con `./gradlew testDebugUnitTest --tests '*DibujoTest*'`.
+- **Anotar una carga**: dos datos obligatorios, litros y cuánto se pagó, y si se llenó o no. Así lo pidió Isaías; pedir uno solo y calcular el otro «no tenía sentido». Fecha y odómetro, escondidos. El widget, el aviso y el atajo del ícono abren sólo una ventana (`VentanaCarga.kt`), en su propia tarea y sin traer la app adelante, como el de Contame. En la app se llega desde Consumo. El formulario es el mismo (`FormCarga`).
+- En la lista de Motor el nombre usa lo que deja el número. `CapturasTest` la dibuja con los valores más largos (`largos_0.png` y `largos_1.png`): mirarlas al agregar un dato.
+- **En el auto, todas las secciones llevan título y el reloj del viaje no se mueve** (2.7.4): sin título en las del costado parecía una falla, y al correrse con la sección, que se borraba.

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Los emuladores de Tablero. Usan los dos programas que ya estaban, sin modificarlos.
+#   emulador 1..6 [opciones de simulador.py] [-- opciones del DHU]
+set -e
+AQUI="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+REAL="$HOME/.local/share/android-auto-real"; NOREAL="$HOME/Android/Sdk/extras/google/auto"
+case "${1:-}" in
+  1) N="Real frenado con OBD2";    DIR="$REAL";   OP=(--obd) ;;
+  2) N="Real andando con OBD2";    DIR="$REAL";   OP=(--obd --marcha) ;;
+  3) N="No real frenado con OBD2"; DIR="$NOREAL"; OP=(--obd) ;;
+  4) N="No real andando con OBD2"; DIR="$NOREAL"; OP=(--obd --marcha) ;;
+  5) N="No real andando";          DIR="$NOREAL"; OP=(--marcha) ;;
+  6) N="Rampage, andando con OBD2"; DIR="$NOREAL"; OP=(--obd --marcha); INI=rampage.ini ;;
+  *) echo "Uso: emulador 1..6"; grep -oP '^\s+\d\) N="\K[^"]+' "$0" | nl; exit 1 ;;
+esac
+shift
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do OP+=("$1"); shift; done
+[ "${1:-}" = "--" ] && shift
+echo "== $N =="
+if pgrep -x -u "$USER" desktop-head-un >/dev/null; then
+  echo "Ya hay un emulador abierto. Cerralo y volvé a probar."; [ -t 0 ] && read -rp "Enter para salir" _; exit 1
+fi
+# Con adb prendido, el celu pide «¿Permitir depuración por USB?» al pasar a modo auto, y aceptarlo corta la
+# conexión. Los emuladores no lo necesitan; vuelve a arrancar solo la próxima vez que se use.
+adb kill-server 2>/dev/null || true
+# Si el celu quedó en modo auto de una vez anterior, el emulador se conecta pero queda en negro.
+python3 "$AQUI/destrabar.py" || echo "No se pudo reiniciar el USB del celu. Desenchufá y volvé a enchufar el cable."
+cd "$DIR"
+exec python3 "$AQUI/simulador.py" "${OP[@]}" -- ./desktop-head-unit --usb -c "$AQUI/${INI:-headunit.ini}" "$@"

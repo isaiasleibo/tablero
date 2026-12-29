@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_raiz" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/w_tarjeta" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="14dp">
+    <ImageView android:layout_width="44dp" android:layout_height="44dp" android:background="@drawable/w_circulo" android:importantForAccessibility="no" android:padding="10dp" android:src="@drawable/ic_consumo" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="sans-serif-medium" android:maxLines="1" android:text="Anotar carga" android:textColor="@color/w_texto" android:textSize="16sp" />
+        <TextView android:id="@+id/w_detalle" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="Litros y cuánto pagaste" android:textColor="@color/w_tenue" android:textSize="13sp" />
+    </LinearLayout>
+</LinearLayout>

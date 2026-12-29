@@ -1,0 +1,44 @@
+// Datos inventados para ver la interfaz en la compu. No va en la app: sólo se carga con `npm run dev`.
+// Opciones en la dirección: ?parado, ?vacio, ?asistente, ?ventana, ?tema=claro, ?recarga, ?faltan, ?corte
+import clavesKt from '../android/app/src/main/java/com/tablero/app/nucleo/Datos.kt?raw';
+import ruta from '../emuladores/ruta.json?raw';
+
+const q = new URLSearchParams(location.search), ahora = Date.now(), H = 3600_000, si = (k) => q.has(k);
+const claves = [...clavesKt.matchAll(/^ {4}[A-Z_0-9]+\("(\w+)", "([^"]+)", "([^"]*)"(?:, (\d))?/gm)].map(([, id, nombre, unidad, d]) => ({ id, nombre, unidad, decimales: Number(d ?? 0) }));
+const pts = [...ruta.matchAll(/\[(-?\d+\.\d+), ?(-?\d+\.\d+)\]/g)].slice(0, 300).map(([, lo, la]) => [Number(la), Number(lo)]);
+const auto = { id: 1, nombre: 'Rampage', marca: 'Ram', modelo: 'Rampage Rebel', anio: 2024, combustible: 'nafta', tanque: 55, cilindrada: 2 };
+const viajes = [[3, 18.4], [5, 31.2], [27, 8.6], [75, 142.7]].map(([h, km], i) => ({ id: i + 1, inicio: ahora - h * H, fin: ahora - h * H + km * 90000, km, segMov: km * 72, velMax: 112, litros: km * 0.103, precio: 1890, medido: 0, fuente: 'OBD2, presión de admisión', paradas: i === 1 ? [{ desde: ahora - 5 * H + 160_000, hasta: ahora - 5 * H + 160_000 + 1_260_000, lat: pts[115][0], lon: pts[115][1] }] : [], altMin: 402, altMax: 518, subida: 186, bajada: 121, simulado: i === 2 ? 1 : 0 }));
+const puntos = (id) => pts.slice((id - 1) * 75).slice(0, 80).map(([la, lo], k) => [viajes[id - 1].inicio + k * 4000 + (id === 2 && k > 40 ? 1_260_000 : 0), la, lo, 60 + 40 * Math.sin(k / 20), 450 + 50 * Math.sin(k / 50)]);
+let grabando = !si('parado') && !si('vacio'), hayAuto = !si('vacio');
+const aj = { iniciarAuto: true, espera: 5, avisarCarga: true, tema: q.get('tema') || 'oscuro', asistente: !si('asistente'), correccion: 0, rango: 600, tactil: true };
+const recarga = { litros: 32, antes: 20, despues: 78, hora: ahora, lleno: false };
+const cargas = [[2, 42.3, true], [12, 38, true], [20, 20, false]].map(([d, litros, lleno], i) => ({ id: i + 1, hora: ahora - d * 24 * H, litros, precio: litros * 1890, lleno, odometro: null }));
+const D = { vel: [78, 'AUTO'], altura: [438, 'GPS'], pendiente: [2.4, 'CALCULO'], rumbo: [312, 'GPS'], nivel: [63, 'OBD'], autonomia: [337, 'CALCULO'], odometro: [18433, 'OBD'], rpm: [1840, 'OBD'], tempMotor: [91, 'OBD'], carga: [41, 'OBD'], acelerador: [24, 'OBD'], map: [122, 'OBD'], turbo: [0.32, 'OBD'], voltaje: [14.1, 'OBD'], tempAdmision: [34, 'OBD'], avance: [18.5, 'OBD'], tiempoMotor: [1420, 'OBD'], lh: [7.4, 'CALCULO'], l100: [9.5, 'CALCULO'], lat: [pts.at(-1)[0], 'GPS'], lon: [pts.at(-1)[1], 'GPS'] };
+const datos = () => (si('vacio') ? {} : Object.fromEntries(Object.entries(D).filter(([k]) => grabando || ['altura', 'rumbo'].includes(k)).map(([k, [v, f]]) => [k, { v, f }])));
+let permisos = ['avisos:Notificaciones', 'ubicacion:Ubicación', 'siempre:Ubicación siempre', 'bluetooth:Bluetooth', 'auto:Datos del auto', 'bateria:Batería libre'].map((x) => { const [id, nombre] = x.split(':'); return { id, nombre, si: !si('asistente') && !(si('faltan') && id === 'bateria') }; });
+const equipos = [['OBDII', 1, 1, 1], ['Mi parlante', 1], ['TV Samsung', 1], ['Auriculares', 0], ['JBL Go 3', 0]].map(([nombre, ce, parece, elegido], i) => ({ nombre, mac: `m${i}`, cerca: !!ce, parece: !!parece, elegido: !!elegido }));
+let buscaHasta = 0;
+
+const m = {
+  arranque: () => ({ claves, ventana: si('ventana'), marca: 'En «Inicio automático» activá Tablero. Después, en la información de la app: Batería, «Sin restricciones». Y en Recientes, mantené apretada Tablero y tocá el candado.', ajustes: { ...aj } }),
+  estado: () => ({
+    datos: datos(), hora: Date.now(), conectado: grabando, marca: 'Ram', modelo: 'Rampage', anio: 2024, combustible: 'nafta', auto: hayAuto ? auto : null, simulado: false, rango: aj.rango, tema: aj.tema, correccion: aj.correccion,
+    obd: grabando ? { estado: 'CONECTADO', texto: 'Conectado', detalle: 'ELM327 v2.1', protocolo: 'ISO 15765-4 (CAN 29/500)', soportados: 38, equipo: 'OBDII' } : { estado: 'DESCONECTADO', texto: 'Desconectado', detalle: 'Apagado', soportados: 0, equipo: null },
+    instantaneo: grabando ? { valor: 7.4, fuente: 'OBD2', medido: false } : null, promedio: grabando ? { valor: 10.3, fuente: 'Este viaje, con el OBD2', medido: false } : null, precioLitro: 1890,
+    viaje: grabando ? { id: 1, inicio: ahora - 1394000, km: 18.4, velMax: 112, consumo: { valor: 1.89, fuente: 'OBD2', medido: false }, cierraEn: si('corte') ? 187000 : null, puntos: pts.length, traza: pts } : null,
+    desnivel: grabando ? { min: 402, max: 451, subida: 86, bajada: 50 } : {}, recarga: si('recarga') ? recarga : null, aviso: null,
+    clima: si('vacio') || si('sinclima') ? null : { temp: 31.1, sensacion: 32.3, icono: 'solnube', cielo: 'Algo nublado', viento: 16, rafagas: 44, humedad: 50, fuente: 'Open-Meteo', lluvia: si('corte') ? { t: ahora + 3 * H, cielo: 'Tormenta' } : null, horas: Array.from({ length: 12 }, (_, i) => ({ t: Math.ceil(ahora / H) * H + i * H, temp: 31 - i, lluvia: i * 6, icono: ['solnube', 'nube', 'lluvia', 'tormenta', 'lunanube', 'luna'][i >> 1] })), dias: [[32, 22, 31, 'solnube'], [25, 17, 80, 'lluvia'], [25, 14, 5, 'sol'], [28, 15, 0, 'sol'], [30, 19, 45, 'tormenta'], [27, 18, 10, 'nube']].map(([max, min, lluvia, icono], i) => ({ t: ahora + i * 24 * H, max, min, lluvia, icono })) },
+  }),
+  serie: ({ clave }) => ({ serie: Array.from({ length: 240 }, (_, i) => (si('vacio') ? null : clave === 'vel' ? 62 + 34 * Math.sin(i / 12) + 12 * Math.sin(i / 5) : clave === 'altura' ? 425 + 22 * Math.sin(i / 40) : 2 * Math.sin(i / 20))) }),
+  permisos: () => ({ permisos }), pedirPermiso: ({ id }) => { permisos = permisos.map((p) => (p.id === id ? { ...p, si: true } : p)); return { permisos }; },
+  viajes: () => ({ viajes: si('vacio') ? [] : viajes }), trazos: ({ ids }) => ({ trazos: ids.map((id) => puntos(id).map(([, la, lo]) => [la, lo])) }),
+  dia: ({ ids }) => ({ viajes: ids.map((id) => ({ viaje: viajes[id - 1], puntos: puntos(id) })).sort((a, b) => a.viaje.inicio - b.viaje.inicio) }),
+  empezar: () => { grabando = true; }, detener: () => { grabando = false; return { guardado: true }; },
+  autos: () => ({ autos: hayAuto ? [auto, { id: 2, nombre: 'Etios', combustible: 'nafta', tanque: 45 }] : [] }), guardarAuto: () => { hayAuto = true; return {}; },
+  cargas: () => ({ cargas: si('vacio') ? [] : cargas, tramos: { 1: 10.1 }, promedio: si('vacio') ? null : { valor: 10.1, fuente: 'Cargas a tanque lleno', medido: false } }),
+  ajustes: () => ({ ...aj }), ponerAjuste: ({ cual, valor }) => { aj[cual] = valor; return { ...aj }; },
+  diagnostico: () => ({ datos: claves.map(({ id }) => ({ id, fuentes: D[id] ? [{ nombre: { AUTO: 'Auto', GPS: 'GPS del celu', OBD: 'OBD2', CALCULO: 'Calculado' }[D[id][1]], v: D[id][0] }] : [] })) }),
+  equipos: ({ buscar }) => { if (buscar) buscaHasta = Date.now() + 4000; return { falta: null, buscando: Date.now() < buscaHasta, equipos }; },
+  registroObd: () => ({ texto: 'Estado: Conectado\n\n010C → 410C1128 (38 ms)\n010D → 410D00 (43 ms)' }),
+};
+export const muestra = new Proxy({}, { get: (_, k) => (k === 'then' ? undefined : async (a = {}) => structuredClone(m[k]?.(a) ?? {})) });

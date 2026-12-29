@@ -1,0 +1,173 @@
+/*
+ * Los mapas: calles de OpenFreeMap (datos de OpenStreetMap, sin clave) con los colores de Tablero, que van en la app
+ * (`recursos/mapas.mjs`). Sin internet queda el recorrido solo. Un tramo es una lista de [lat, lon].
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import maplibre from 'maplibre-gl';
+
+import noche from './calles/mapa-noche.json';
+import claro from './calles/mapa-dia.json';
+import { Explica, usarTam, usarVisto } from './piezas.jsx';
+import { distancia, encuadre } from './lib/pelicula.js';
+
+const Mapa = maplibre.Map;
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+export const esOscuro = () => document.documentElement.dataset.tema !== 'claro';
+const estilo = () => (esOscuro() ? noche : claro);
+const NARANJA = '#FFA02E';
+const linea = (t) => ({ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: t.filter((x) => x.length >= 2).map((x) => x.map(([la, lo]) => [lo, la])) } });
+const punto = ([la, lo]) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [lo, la] } });
+const nada = { type: 'FeatureCollection', features: [] };
+const trazo = (id, color, ancho, alfa = 1, source = id) => ({ id, source, type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': ancho, 'line-opacity': alfa } });
+const circulo = (id, color, borde, radio = 6, ancho = 3, source = id) => ({ id, source, type: 'circle', paint: { 'circle-radius': radio, 'circle-color': color, 'circle-stroke-width': ancho, 'circle-stroke-color': borde } });
+/** La salida es un aro, la llegada un punto lleno y las paradas, naranjas. Las paradas van abajo, por si coinciden. */
+const marcas = (t, paradas = []) => { const tinta = css('--tinta'), suelo = css('--fondo'); return [...t.slice(0, -1).map((p) => p.at(-1)), ...paradas].map((d, i) => ({ id: `para${i}`, d, color: NARANJA, borde: suelo })).concat({ id: 'sale', d: t[0][0], color: suelo, borde: tinta }, { id: 'llega', d: t.at(-1).at(-1), color: tinta, borde: suelo }); };
+const camara = (t, w, h, aire) => { const e = encuadre(t.flat(), w, h, aire); return { center: [e.lon, e.lat], zoom: e.zoom, pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } }; };
+
+/** Un mapa en su caja. `alListo(mapa)` llega con el estilo cargado; si se desarma antes, no llega. */
+function usarMapa(caja, seToca, alListo, opciones = {}) {
+  const r = useRef(null), f = useRef(alListo); f.current = alListo;
+  useEffect(() => {
+    let m;
+    try { m = new Mapa({ container: caja.current, style: estilo(), interactive: seToca, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: { compact: false }, fadeDuration: 200, ...opciones }); } catch (e) { console.warn('Sin mapa:', e); return; }
+    m.touchZoomRotate?.disableRotation(); m.keyboard?.disable(); m.on('error', (e) => console.warn('Mapa:', e.error?.message)); m.once('style.load', () => { r.current = m; f.current(m); });
+    return () => { r.current = null; m.remove(); };
+  }, []);
+  return r;
+}
+
+/**
+ * El recorrido, dibujado por nosotros en el mismo encuadre que tendría el mapa. La línea avanza de la salida a la
+ * llegada y cada parada salta cuando la línea la alcanza.
+ */
+export function Dibujado({ tramos, aire = { lados: 28 }, grosor = 4.5, espera = 150, dibuja = true, paradas = [], cuadro }) {
+  const [r, tam] = usarTam(), v = usarVisto(tramos.length), hay = tramos.filter((x) => x.length >= 2);
+  const d = useMemo(() => {
+    if (!tam || !hay.length || tam.w < 1) return null;
+    const e = encuadre(hay.flat(), tam.w, tam.h, aire), o = ([la, lo]) => [e.x(lo), e.y(la)], P = hay.map((t) => t.map(o));
+    const largo = P.map((p) => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return s; }), total = largo.reduce((a, b) => a + b, 0) || 1;
+    let ac = 0; const T = 1100; return { o, P, caminos: P.map((p, i) => { const x = { d: `M${p.map((q) => `${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('L')}`, de: espera + (ac / total) * T, dura: (largo[i] / total) * T }; ac += largo[i]; x.fin = espera + (ac / total) * T; return x; }) };
+  }, [tam, tramos, aire.arriba, aire.abajo, aire.lados]);
+  const S = 'var(--fondo)', g = grosor, pinta = (q, relleno, borde, k, t) => <g key={k} className="punto" style={{ '--d': `${t}ms` }}><circle cx={q[0]} cy={q[1]} r={g * 1.65} fill={borde} /><circle cx={q[0]} cy={q[1]} r={g * 1.1} fill={relleno} /></g>;
+  const c = cuadro && d ? hasta(hay, cuadro).map((t) => `M${t.map((p) => d.o(p).map((x) => x.toFixed(1)).join(' ')).join('L')}`) : null;
+  return <div className="llena" ref={r}><svg className={`dibujado ${dibuja && !cuadro ? '' : 'fijo'}`} ref={v}>{d && (c
+    ? <>{d.caminos.map((x, i) => <path key={i} className="via" d={x.d} strokeWidth={g} opacity=".28" />)}{c.map((x, i) => <path key={i} className="via" d={x} strokeWidth={g} />)}{[...d.P.slice(0, -1).map((p) => p.at(-1)), ...paradas.map(d.o)].map((p, i) => pinta(p, 'var(--naranja)', S, i, 0))}{(([x, y]) => <><circle cx={x} cy={y} r="11" fill="#fff" /><circle cx={x} cy={y} r="8" fill="var(--turquesa)" /></>)(d.o([cuadro.lat, cuadro.lon]))}</>
+    : <>{d.caminos.map((x, i) => <path key={i} className={`via ${dibuja ? 'anima' : ''}`} d={x.d} strokeWidth={g} pathLength={dibuja ? 1 : undefined} style={{ '--t': `${x.dura}ms`, '--d': `${x.de}ms` }} />)}
+      {d.P.slice(0, -1).map((p, i) => pinta(p.at(-1), 'var(--naranja)', S, `p${i}`, d.caminos[i].fin))}{paradas.map((p, i) => pinta(d.o(p), 'var(--naranja)', S, `q${i}`, espera + 900))}{pinta(d.P[0][0], S, 'var(--tinta)', 's', espera)}{pinta(d.P.at(-1).at(-1), 'var(--tinta)', S, 'l', espera + 1040)}</>)}</svg></div>;
+}
+/** Los tramos hasta el lugar del cuadro. `nodo` cuenta los puntos de todos, uno atrás del otro. */
+function hasta(tramos, q) { const van = []; let n = 0; for (const t of tramos) { const k = Math.min(t.length, Math.max(0, q.nodo + 1 - n)); if (k > 0) van.push(q.nodo + 1 - n <= t.length ? [...t.slice(0, k), [q.lat, q.lon]] : t); n += t.length; } return van; }
+
+/* ---------- la foto de las calles ---------- */
+
+// El número es la versión del estilo del mapa: al cambiarlo se sube, y las fotos se sacan de nuevo.
+const VERSION = 'calles-6', aMano = new Map(); let turno = Promise.resolve();
+function sacar(tramos, w, h, aire) {
+  return new Promise((bien) => {
+    const caja = document.createElement('div'); caja.style.cssText = `position:fixed;left:-9999px;top:0;width:${w}px;height:${h}px`; document.body.append(caja);
+    let m, fallo = false; const fin = (b) => { clearTimeout(t); m?.remove(); caja.remove(); bien(b); }, t = setTimeout(() => fin(null), 15000);
+    try {
+      m = new Mapa({ container: caja, style: estilo(), interactive: false, attributionControl: false, fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true }, ...camara(tramos, w, h, aire) });
+      m.on('error', () => { fallo = true; }); m.once('idle', () => (fallo ? fin(null) : m.getCanvas().toBlob(fin, 'image/webp', 0.92)));
+    } catch { fin(null); }
+  });
+}
+async function foto(nombre, tramos, tam, aire) {
+  const url = `https://tablero.local/${encodeURIComponent(nombre)}`, c = await caches.open(VERSION); let r = await c.match(url);
+  if (!r) {
+    // De a una: varias a la vez traban la pantalla. Sin internet saldría sin calles, y quedaría guardada así.
+    const b = await (turno = turno.then(async () => { const ya = await c.match(url); return ya ? ya.blob() : navigator.onLine ? sacar(tramos, tam.w, tam.h, aire) : null; }));
+    if (!b) return null; r = new Response(b); await c.put(url, r.clone());
+    for (const k of await caches.keys()) if (k.startsWith('calles-') && k !== VERSION) caches.delete(k);
+    const ks = await c.keys(); for (const k of ks.slice(0, Math.max(0, ks.length - 60))) c.delete(k);
+  }
+  return URL.createObjectURL(await r.blob());
+}
+/** Las calles, en una foto que se saca una vez y queda guardada, y encima el recorrido, que se dibuja. */
+export function FotoRecorrido({ clave, tramos, aire, paradas, tema }) {
+  const [r, tam] = usarTam(), nombre = tam && `${clave}|${esOscuro() ? 'n' : 'd'}|${tam.w}x${tam.h}`, [url, pon] = useState(null);
+  useEffect(() => { if (!nombre || !tramos.length) return; pon(aMano.get(nombre) ?? null); if (aMano.has(nombre)) return; let vivo = true; foto(nombre, tramos, tam, aire).then((u) => { if (!u) return; aMano.set(nombre, u); if (aMano.size > 6) { const [k, x] = aMano.entries().next().value; aMano.delete(k); URL.revokeObjectURL(x); } if (vivo) pon(u); }).catch((e) => console.warn('Foto:', e)); return () => { vivo = false; }; }, [nombre, tramos.length, tema]);
+  return <div className="llena" ref={r}>{url && <img key={url} className="calles" src={url} alt="" />}{tramos.length > 0 && <Dibujado tramos={tramos} aire={aire} paradas={paradas} />}</div>;
+}
+
+/** Primero la foto y la línea, que se dibuja; el mapa de verdad se arma cuando la pantalla ya entró, y toma su lugar. */
+export function MapaRecorrido({ clave, tramos, aire, paradas }) {
+  const [vivo, pon] = useState(false), [listo, ponListo] = useState(false), [tapa, ponTapa] = useState(true);
+  useEffect(() => { const t = setTimeout(() => pon(true), 1500); return () => clearTimeout(t); }, []);
+  useEffect(() => { if (listo) { const t = setTimeout(() => ponTapa(false), 900); return () => clearTimeout(t); } }, [listo]);
+  if (!tramos.length) return <div className="llena sin-datos"><Explica>Sin ubicación: no hay recorrido para mostrar.</Explica></div>;
+  return <>{vivo && <MapaFijo tramos={tramos} aire={aire} paradas={paradas} alListo={() => ponListo(true)} />}{tapa && <div className={`tapa-mapa ${listo ? 'fuera' : ''}`}><FotoRecorrido clave={clave} tramos={tramos} aire={aire} paradas={paradas} /></div>}</>;
+}
+function MapaFijo({ tramos, aire, paradas, alListo }) {
+  const caja = useRef(null);
+  usarMapa(caja, true, (m) => {
+    m.addSource('viaje', { type: 'geojson', data: linea(tramos) }); m.addLayer(trazo('viaje', css('--turquesa'), 4.5));
+    for (const x of marcas(tramos, paradas)) { m.addSource(x.id, { type: 'geojson', data: punto(x.d) }); m.addLayer(circulo(x.id, x.color, x.borde, 5, 2.5)); }
+    m.jumpTo(camara(tramos, caja.current.clientWidth, caja.current.clientHeight, aire)); m.once('idle', alListo);
+  });
+  return <div className="llena" ref={caja} />;
+}
+
+/** Dónde está el auto ahora, y lo que va del viaje. La cámara lo sigue. */
+export function MapaVivo({ aca, traza, abajo = 40, activa }) {
+  const caja = useRef(null), primera = useRef(true), [listo, pon] = useState(0);
+  const r = usarMapa(caja, false, (m) => {
+    const c = css('--turquesa'); for (const k of ['viaje', 'aca']) m.addSource(k, { type: 'geojson', data: nada });
+    m.addLayer(trazo('viaje', c, 5)); m.addLayer({ id: 'halo', source: 'aca', type: 'circle', paint: { 'circle-radius': 20, 'circle-color': c, 'circle-opacity': 0.22 } }); m.addLayer(circulo('aca', c, '#fff', 8, 3)); pon((x) => x + 1);
+  }, { center: [aca[1], aca[0]], zoom: 15.2 });
+  // Quieto, el GPS tiembla unos metros: el punto no se mueve y el mapa no se vuelve a dibujar.
+  const visto = useRef(null), va = useRef(0); if (!visto.current || distancia(...visto.current, ...aca) > 0.006) visto.current = aca; const [la, lo] = visto.current;
+  useEffect(() => {
+    const m = r.current; if (!m || !activa) return;
+    m.getSource('viaje').setData(traza.length > 1 ? linea([traza]) : nada); m.getSource('aca').setData(punto([la, lo]));
+    const padding = { top: 0, left: 0, right: 0, bottom: abajo }, poner = (x, y) => m.jumpTo({ center: [y, x], zoom: 15.2, padding });
+    if (primera.current) { poner(la, lo); primera.current = false; return; }
+    // Va encendido todo el viaje: a 120 cuadros por segundo gastaría batería y no se nota. Con 30 alcanza.
+    const { lat, lng } = m.getCenter(), t0 = performance.now(); clearInterval(va.current);
+    va.current = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / 900); poner(lat + (la - lat) * k, lng + (lo - lng) * k); if (k >= 1) clearInterval(va.current); }, 33);
+    return () => clearInterval(va.current);
+  }, [la, lo, traza.length, listo, activa]);
+  return <div className="llena" ref={caja} />;
+}
+
+/** El mapa de la repetición: el camino que falta, apenas marcado; el hecho, encendido; y la cámara atrás del auto. */
+export function MapaPelicula({ peli, cuadro, sigue, ritmo, aire, alListo }) {
+  const caja = useRef(null), [listo, pon] = useState(false), [vivo, ponVivo] = useState(false), [fuera, ponFuera] = useState(false), estado = useRef({}); Object.assign(estado.current, { cuadro, ritmo });
+  const tramos = useMemo(() => { const g = []; for (const n of peli.nodos) (g[n.viaje] ??= []).push([n.lat, n.lon]); return g; }, [peli]), dentro = peli.paradas.filter((p) => p.dentro).map((p) => [peli.nodos[p.nodo].lat, peli.nodos[p.nodo].lon]);
+  useEffect(() => { const t = setTimeout(() => ponVivo(true), 420), u = setTimeout(() => alListo(), 5000); return () => { clearTimeout(t); clearTimeout(u); }; }, []);
+  useEffect(() => { if (listo) { const t = setTimeout(() => ponFuera(true), 850); return () => clearTimeout(t); } }, [listo]);
+  return <>{vivo && <Lienzo {...{ caja, tramos, dentro, aire, estado, peli, sigue }} alListo={() => { pon(true); alListo(); }} />}{!fuera && <div className={`tapa-mapa ${listo ? 'fuera' : ''}`}><Dibujado tramos={tramos} aire={aire} paradas={dentro} cuadro={peli.en(0)} /></div>}</>;
+}
+function Lienzo({ caja, tramos, dentro, aire, estado, peli, sigue, alListo }) {
+  const [n, pon] = useState(0);
+  const r = usarMapa(caja, true, (m) => {
+    const c = css('--turquesa'), P = ['==', ['geometry-type'], 'Point'];
+    m.addSource('todo', { type: 'geojson', data: linea(tramos) }); m.addLayer(trazo('todo', c, 4, 0.3)); m.addSource('auto', { type: 'geojson', data: nada }); m.addLayer(trazo('hecho', c, 6, 1, 'auto'));
+    for (const x of marcas(tramos, dentro)) { m.addSource(x.id, { type: 'geojson', data: punto(x.d) }); m.addLayer(circulo(x.id, x.color, x.borde)); }
+    // El auto y la línea salen de la misma fuente: si fueran dos, uno se adelantaría al otro.
+    m.addLayer({ id: 'halo', source: 'auto', type: 'circle', filter: P, paint: { 'circle-radius': 22, 'circle-color': c, 'circle-opacity': 0.25 } }); m.addLayer({ ...circulo('aca', c, '#fff', 9, 3.5, 'auto'), filter: P });
+    m.jumpTo(camara(tramos, caja.current.clientWidth, caja.current.clientHeight, aire)); pon(1); alListo();
+  });
+  useEffect(() => {
+    const m = r.current; if (!m) return; let vivo = true, visto = null;
+    const E = estado.current, poner = (q) => { if (q === visto) return; visto = q; m.getSource('auto')?.setData({ type: 'FeatureCollection', features: [linea(hasta(tramos, q)), punto([q.lat, q.lon])] }); };
+    for (const k of ['dragPan', 'scrollZoom', 'doubleClickZoom', 'touchZoomRotate']) m[k][sigue ? 'disable' : 'enable'](); m.touchZoomRotate.disableRotation();
+    if (!sigue) {
+      if (E.cuadro.fin) m.easeTo({ ...camara(tramos, caja.current.clientWidth, caja.current.clientHeight, aire), duration: 1400 });
+      const f = () => { if (!vivo) return; poner(E.cuadro); requestAnimationFrame(f); }; f(); return () => { vivo = false; };
+    }
+    // Arranca desde el plano general y se acerca; después lo sigue suave, sin temblar con cada punto.
+    let z = m.getZoom(), incl = m.getPitch(), { lat: la, lng: lo } = m.getCenter(), ab = m.getPadding().bottom ?? 0, i = 0, antes = performance.now(), parado = 0;
+    const f = (ya) => {
+      if (!vivo) return;
+      // Por tiempo y no por cuadro: así va igual en un celu lento.
+      const ms = Math.min(100, Math.max(1, ya - antes)), k = ms / 16.7, lento = 1 - 0.965 ** k, rapido = 1 - 0.91 ** k, q = E.cuadro; antes = ya; if (i++ % 2 === 0) poner(q);
+      // En la parada, una onda sale del auto y se apaga.
+      if (q.parada) { parado += ms; const o = (parado % 800) / 800; m.setPaintProperty('halo', 'circle-radius', 12 + 38 * o); m.setPaintProperty('halo', 'circle-opacity', 0.5 * (1 - o)); } else if (parado > 0) { parado = 0; m.setPaintProperty('halo', 'circle-radius', 22); m.setPaintProperty('halo', 'circle-opacity', 0.25); }
+      z += (peli.cerca(E.ritmo) - z) * lento; incl += (48 - incl) * lento; la += (q.lat - la) * rapido; lo += (q.lon - lo) * rapido; ab += (aire.abajo * 0.8 - ab) * lento;
+      m.jumpTo({ center: [lo, la], zoom: z, pitch: incl, bearing: 0, padding: { top: 0, left: 0, right: 0, bottom: ab } }); requestAnimationFrame(f);
+    };
+    requestAnimationFrame(f); return () => { vivo = false; };
+  }, [n, sigue]);
+  return <div className="llena" ref={caja} />;
+}

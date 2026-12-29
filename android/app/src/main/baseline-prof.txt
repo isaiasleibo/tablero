@@ -1,0 +1,3 @@
+# Lo que se compila de entrada al instalar, para que la primera vez no se trabe.
+Lcom/tablero/app/**;
+HSPLcom/tablero/app/**->**(**)**

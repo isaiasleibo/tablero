@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="w_fondo">#202227</color>
+    <color name="w_texto">#EEF1F5</color>
+    <color name="w_tenue">#969DAB</color>
+    <color name="w_acento">#1799AA</color>
+</resources>

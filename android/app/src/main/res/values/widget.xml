@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Los colores del widget: los mismos de celu/Tema.kt. -->
+<resources>
+    <color name="w_fondo">#FFFFFF</color>
+    <color name="w_texto">#10141A</color>
+    <color name="w_tenue">#656E7B</color>
+    <color name="w_acento">#0B7F93</color>
+</resources>

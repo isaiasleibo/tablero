@@ -1,0 +1,17 @@
+{
+  "appId": "com.tablero.app",
+  "appName": "Tablero",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#0E0F11"
+  },
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DARK"
+    }
+  }
+}

@@ -332,7 +332,7 @@ object Nucleo {
             // En un colectivo o un taxi el viaje sigue: por un rato largo no se vuelve a preguntar.
             callado = SystemClock.elapsedRealtime() + 60 * 60_000
             if (v != null) { viaje = null; ajustes.corte = null; pendientes = ArrayList(); Registro.cerrar(); acomodar(); Servicio.actualizar() }
-            base.borrarViaje(id); Registro.borrar(id)
+            Registro.descartar(ctx, id, base, "no-era-mio"); base.borrarViaje(id); Nube.pronto()
         }
         dudas = base.dudas(); recalcularCargas(); com.tablero.app.celu.Puente.avisarCambio()
     }
@@ -509,7 +509,7 @@ object Nucleo {
             base.borrarPuntosDesde(v.id, fin)
             base.actualizarViaje(v.id, resumen(v).apply { put("fin", fin) }); base.buscarParadas(v.id)
         } else {
-            base.borrarViaje(v.id); Registro.borrar(v.id)
+            Registro.descartar(ctx, v.id, base, "corto"); base.borrarViaje(v.id)
             avisar("No se guardó: hiciste menos de 500 m")
         }
         vistas.clear(); Nube.dejo(); Nube.pronto()
@@ -693,7 +693,7 @@ object Nucleo {
     private fun ceder(v: Viaje, otro: String, desde: Long) {
         Registro.evento("Graba $otro: este celu deja de grabar"); bajarPuntos(); viaje = null; ajustes.corte = null; Registro.cerrar(); vistas.clear(); com.tablero.app.AvisoViaje.sacar(ctx, v.id)
         // Lo de antes de que empezara el otro es de este celu; lo demás ya lo tiene el otro.
-        if (v.duda != Viaje.SEGURO || !recortar(v.id, desde)) { base.borrarViaje(v.id); Registro.borrar(v.id) }
+        if (v.duda != Viaje.SEGURO || !recortar(v.id, desde)) { Registro.descartar(ctx, v.id, base, "otro-celu"); base.borrarViaje(v.id) }
         // Lo que se sumó desde entonces lo cuenta el otro.
         andKm = 0.0; andKmObd = 0.0; andLitros = 0.0; base.writableDatabase.execSQL("DELETE FROM andado WHERE viaje IS NULL AND auto=${v.auto} AND t>$desde")
         cedido = true; tCedido = SystemClock.elapsedRealtime(); avisar("Está grabando $otro. Este celu deja de grabar, para no repetir el viaje.")

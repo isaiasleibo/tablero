@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { gunzipSync } from 'node:zlib';
 import { config } from './config.js';
 import { Falla, borrarCuenta, compartir, deLlave, desvincular, entrar, quien, sacarEquipo, verCuenta, vincular } from './cuentas.js';
-import { guardarArchivo, leerArchivo, sincronizar, vivo } from './sincro.js';
+import { guardarArchivo, guardarSuelto, leerArchivo, limpiarSueltos, sincronizar, soltar, vivo } from './sincro.js';
 import { admin } from './admin.js';
 import { PAGINAS } from './paginas.js';
 
@@ -24,6 +24,7 @@ const RUTAS = {
   'POST /api/compartir': async (q, e) => { compartir(e, !!(await json(q)).si); return verCuenta(e); },
   'POST /api/borrar': (q, e) => { borrarCuenta(e); return {}; },
   'POST /api/sincronizar': async (q, e) => sincronizar(e, await json(q)),
+  'POST /api/soltar': async (q, e) => { soltar(e, (await json(q)).viaje); return {}; },
   'POST /api/vivo': async (q, e) => vivo(e, await json(q)),
 };
 const ABIERTAS = new Set(['GET /api/hola', 'POST /api/entrar']);
@@ -38,11 +39,14 @@ export const servidor = createServer(async (q, r) => {
     if (f) return manda(200, JSON.stringify(await f(q, ABIERTAS.has(k) ? null : deLlave(q.headers.authorization)) ?? {}));
     const a = /^\/api\/viaje\/([0-9a-f]{24})\/(puntos|registro)$/.exec(u.pathname);
     if (a) { const e = deLlave(q.headers.authorization); if (q.method === 'PUT') { guardarArchivo(e, a[1], a[2], await cuerpo(q)); return manda(200, '{}'); } if (q.method === 'GET') return manda(200, leerArchivo(e.cuenta, a[1], a[2]), 'application/octet-stream'); }
+    const s = q.method === 'PUT' && /^\/api\/suelto\/(\d{12,14})\/([a-z-]{3,20})$/.exec(u.pathname);
+    if (s) { guardarSuelto(deLlave(q.headers.authorization), Number(s[1]), s[2], await cuerpo(q)); return manda(200, '{}'); }
     throw new Falla(404, 'No existe.');
   } catch (e) {
     if (!(e instanceof Falla)) console.error(new Date().toISOString(), q.method, u.pathname, e);
     if (!r.headersSent) manda(e.codigo ?? 500, JSON.stringify({ error: e instanceof Falla ? e.message : 'El servidor tuvo un problema.', ...e.mas }), undefined, e.codigo === 413 ? { Connection: 'close' } : {});
   }
 });
+limpiarSueltos(); setInterval(limpiarSueltos, 864e5).unref();
 servidor.listen(config.puerto, '127.0.0.1', () => console.log(`Tablero, en el ${servidor.address().port}${config.google ? '' : '. Falta GOOGLE_CLIENTE: nadie puede entrar'}`));
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => servidor.close(() => process.exit(0)));

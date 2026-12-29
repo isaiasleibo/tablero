@@ -95,6 +95,27 @@ class NubeTest {
         assertThrows(Aviso::class.java) { Nube.ya() }; assertFalse(Nube.hay); node.destroy(); node.waitFor(); assertThrows(Aviso::class.java) { Nube.clienteGoogle() }
     }
 
+    @Test fun `los registros suben solos, también los de viajes que no quedaron`() {
+        val a = n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage") }); en { n.elegirAuto(a) }; Registro.olvidarApartados(); entrar()
+        fun abrir(): Viaje { en { n.javaClass.getDeclaredMethod("abrir", Origen::class.java).apply { isAccessible = true }.invoke(n, Origen.OBD) }; return n.viaje!! }
+        fun terminar() = en { n.javaClass.getDeclaredMethod("cerrar", Boolean::class.java).apply { isAccessible = true }.invoke(n, true) }
+        fun db(s: String): Long = org.json.JSONArray(ProcessBuilder("node", "-e", "console.log(JSON.stringify(new (require('node:sqlite').DatabaseSync)('${dir.path}/tablero.db').prepare(process.argv[1]).all()))", s).start().inputStream.bufferedReader().readText()).getJSONObject(0).getLong("n")
+        val sueltos = { m: String -> db("SELECT count(*) n FROM suelto WHERE motivo='$m'") }
+        // Sin permiso, el de un viaje que no queda se borra.
+        abrir(); terminar(); assertTrue(Registro.apartados().isEmpty())
+        Nube.compartir(true); Nube.ya(); assertTrue(Nube.comparte)
+        abrir(); terminar(); assertNull(n.viaje); val d = Registro.apartados().single(); assertTrue(d.name.endsWith("_corto")); assertTrue(File(d, "resumen.txt").readText().contains("[viaje]")); assertTrue(File(d, "eventos.txt").readText().contains("No quedó guardado"))
+        Nube.ya(); assertTrue("subió y no queda en el celu", Registro.apartados().isEmpty()); assertEquals(1L, sueltos("corto"))
+        val v = abrir(); v.duda = Viaje.ES_MIO; en { n.javaClass.getDeclaredMethod("ceder", Viaje::class.java, String::class.java, Long::class.java).apply { isAccessible = true }.invoke(n, v, "Otro celu", v.inicio) }; Nube.ya(); assertEquals(1L, sueltos("otro-celu"))
+        // Dos a la vez: el que pierde ya había subido.
+        Thread.sleep(5); en { n.javaClass.getDeclaredField("cedido").apply { isAccessible = true }.set(n, false) }
+        val w = viaje(a, T, T + H); Registro.abrir(w, ""); Registro.cerrar(); Nube.ya(); assertEquals(1L, db("SELECT count(*) n FROM archivo WHERE que='registro'"))
+        otro = entraOtro(); suyo(obj("viaje", uid(5), JSONObject().put("auto", n.base.autos().single().uid).put("inicio", T + H / 2).put("fin", T + 2 * H).put("km", 12.0))); Nube.ya(); Nube.resolver(uid(5)); Nube.ya(); assertEquals(1L, sueltos("repetido")); assertEquals(0L, db("SELECT count(*) n FROM archivo WHERE que='registro'"))
+        // Sin internet espera, y sale después.
+        val s = Nube.servidor; Nube.servidor = "http://127.0.0.1:9"; abrir(); terminar(); assertThrows(Aviso::class.java) { Nube.ya() }; assertEquals(1, Registro.apartados().size); Nube.servidor = s; Nube.ya(); assertEquals(2L, sueltos("corto"))
+        Nube.compartir(false); assertEquals(0L, db("SELECT count(*) n FROM suelto"))
+    }
+
     @Test fun `la llave no va en el registro que se comparte`() {
         val a = n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage") }); val v = viaje(a, T, T + H); entrar(); val llave = n.ctx.getSharedPreferences("cuenta", 0).getString("llave", "")!!; assertEquals(64, llave.length)
         java.util.zip.ZipFile(Registro.comprimir(n.ctx, v, n.base)).use { z -> for (e in z.entries()) z.getInputStream(e).reader().readText().let { assertFalse(e.name, llave in it || "ana@x.com" in it) } }

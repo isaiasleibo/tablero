@@ -17,13 +17,15 @@ import java.util.zip.*
 object Registro {
     private const val CUANTOS = 40
     private lateinit var raiz: File
+    /** Los de viajes que no quedaron guardados: esperan acá hasta subir. */
+    private lateinit var sueltos: File
     private var id: Long? = null
     private var obd: Writer? = null; private var datos: Writer? = null; private var eventos: Writer? = null
     private var bajado = 0L
     private val hora = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
     private val fuentes = HashMap<Clave, Fuente?>()
 
-    fun iniciar(c: Context) { raiz = File(c.filesDir, "registros") }
+    fun iniciar(c: Context) { raiz = File(c.filesDir, "registros"); sueltos = File(c.filesDir, "sueltos") }
     /** Los datos por segundo de un viaje. */
     fun datosDe(v: Long) = File(carpeta(v), "datos.csv")
     private fun carpeta(v: Long) = File(raiz, "viaje_$v")
@@ -43,6 +45,26 @@ object Registro {
     }
     @Synchronized fun cerrar() { listOf(obd, datos, eventos).forEach { runCatching { it?.close() } }; obd = null; datos = null; eventos = null; id = null }
     @Synchronized fun borrar(v: Long) { if (id == v) cerrar(); carpeta(v).deleteRecursively() }
+
+    /**
+     * El viaje no queda guardado. Si la cuenta comparte sus registros, el suyo se aparta para subirlo con el motivo; si
+     * no, se borra. Va antes de sacar el viaje de la base, porque se lleva sus números y sus puntos.
+     */
+    @Synchronized fun descartar(c: Context, v: Long, base: Base, motivo: String) {
+        val m = base.viaje(v)
+        if (!Nube.comparte || m == null || !tiene(v) || (m["simulado"] as? Long ?: 0L) != 0L) return borrar(v)
+        if (id == v) cerrar()
+        runCatching {
+            sueltos.mkdirs(); val d = File(sueltos, "${m["inicio"]}_$motivo"); d.deleteRecursively()
+            File(carpeta(v), "eventos.txt").appendText("${hora.format(Date())} No quedó guardado: $motivo\n")
+            File(carpeta(v), "resumen.txt").writeText(resumen(c, m)); File(carpeta(v), "puntos.csv").writeText(Exportar.csv(base.puntos(v)))
+            check(carpeta(v).renameTo(d)); apartados().dropLast(CUANTOS).forEach { it.deleteRecursively() }
+        }.onFailure { borrar(v) }
+    }
+    /** Del más viejo al más nuevo. Cada carpeta se llama «inicio_motivo». */
+    @Synchronized fun apartados() = sueltos.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name }.orEmpty()
+    @Synchronized fun olvidarApartados() { sueltos.deleteRecursively() }
+    fun comprimirApartado(d: File) = ByteArrayOutputStream().also { o -> ZipOutputStream(o).use { z -> for (f in d.listFiles().orEmpty()) { z.putNextEntry(ZipEntry(f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry() } } }.toByteArray()
 
     @Synchronized fun lineaObd(t: String) { runCatching { obd?.write("${hora.format(Date())} $t\n") } }
     @Synchronized fun evento(t: String) { runCatching { eventos?.write("${hora.format(Date())} $t\n") } }

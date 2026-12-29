@@ -15,7 +15,9 @@
 - El mismo auto cargado en dos celus se junta si comparte una huella, o si tiene el mismo nombre, combustible y tanque. Queda el de menor `uid`, para que los dos celus elijan el mismo.
 - **Graba uno solo** (`Nube.vivo`, `Nucleo.ceder`): con más de un celu, cada uno avisa cada 25 segundos. Si dos avisos seguidos están a menos de 400 metros, es el mismo viaje y se queda el que tiene Android Auto; si no, el del OBD2; si empatan, el primero. El otro guarda lo que grabó antes, suelta el adaptador y pregunta cada minuto si el que grababa sigue. En dos autos distintos siguen los dos.
 - **Conflictos**: dos viajes que se pisan más de un minuto (sin internet, por ejemplo). No cuentan hasta que la persona elige.
-- **Los registros completos** suben sólo con «Compartir mis registros». Se ven en `/admin`.
+- **Los registros completos** suben sólo con «Compartir mis registros», solos al terminar cada viaje. Es una llave de la cuenta, no del celu. Se ven en `/admin`.
+- **También los de viajes que no quedan** (pedido de Isaías, 29/12/2026): `Registro.descartar` los aparta en `sueltos/` con el motivo (corto, no era mío, otro celu, repetido) y suben a la tabla `suelto`, que dura seis meses. Lo que se borra a propósito desde la lista de viajes se borra de todos lados, con su registro.
+- **Sin internet**, `NubeTrabajo` lo reintenta apenas vuelve, aunque la app esté cerrada.
 
 ## El servidor
 

@@ -37,10 +37,31 @@ export function guardarArchivo(e, viaje, que, datos) {
   if (!UID.test(viaje) || !['puntos', 'registro'].includes(que)) throw new Falla(400, 'Pedido mal armado.');
   if (!uno("SELECT 1 FROM objeto WHERE cuenta=? AND tipo='viaje' AND uid=? AND borrado=0", e.cuenta, viaje)) throw new Falla(404, 'Ese viaje no está.');
   // El registro completo es para mejorar la app: sólo con permiso.
-  if (que === 'registro' && !uno('SELECT comparte FROM cuenta WHERE id=?', e.cuenta).comparte) throw new Falla(403, 'La cuenta no comparte los registros.');
-  if (uno('SELECT coalesce(sum(length(datos)), 0) n FROM archivo WHERE cuenta=?', e.cuenta).n > 5e8) throw new Falla(507, 'La cuenta no tiene más lugar.');
+  if (que === 'registro') conPermiso(e);
+  hayLugar(e);
   hace('INSERT OR REPLACE INTO archivo VALUES(?, ?, ?, ?, ?)', e.cuenta, viaje, que, datos, Date.now());
 }
+const comparte = (e) => !!uno('SELECT comparte FROM cuenta WHERE id=?', e.cuenta).comparte;
+function conPermiso(e) { if (!comparte(e)) throw new Falla(403, 'La cuenta no comparte los registros.'); }
+function hayLugar(e) { if (uno('SELECT (SELECT coalesce(sum(length(datos)), 0) FROM archivo WHERE cuenta=?1) + (SELECT coalesce(sum(length(datos)), 0) FROM suelto WHERE cuenta=?1) n', e.cuenta).n > 5e8) throw new Falla(507, 'La cuenta no tiene más lugar.'); }
+
+/** Los registros de viajes que no quedaron guardados. Duran seis meses. */
+export const MOTIVOS = { corto: 'Menos de 500 m', 'no-era-mio': 'Descartado', 'otro-celu': 'Lo grabó otro celu', repetido: 'Se eligió el de otro celu' };
+const MEDIO_ANIO = 182 * 864e5;
+export const limpiarSueltos = () => hace('DELETE FROM suelto WHERE subido<?', Date.now() - MEDIO_ANIO);
+export function guardarSuelto(e, inicio, motivo, datos) {
+  if (!Object.hasOwn(MOTIVOS, motivo)) throw new Falla(400, 'Pedido mal armado.');
+  conPermiso(e); hayLugar(e); limpiarSueltos();
+  hace('INSERT OR REPLACE INTO suelto VALUES(?, ?, ?, ?, ?, ?, ?)', e.cuenta, e.id, inicio, motivo, e.nombre, datos, Date.now());
+}
+/** De dos viajes a la vez se eligió el otro: el viaje se va a borrar, y su registro queda. */
+export function soltar(e, viaje) {
+  if (!UID.test(viaje ?? '')) throw new Falla(400, 'Pedido mal armado.');
+  if (!comparte(e)) return;
+  const o = uno("SELECT o.datos, a.datos z FROM objeto o JOIN archivo a ON a.cuenta=o.cuenta AND a.viaje=o.uid AND a.que='registro' WHERE o.cuenta=? AND o.tipo='viaje' AND o.uid=? AND o.borrado=0", e.cuenta, viaje); if (!o) return;
+  const d = JSON.parse(o.datos); hace('INSERT OR REPLACE INTO suelto VALUES(?, ?, ?, ?, ?, ?, ?)', e.cuenta, viaje, Number(d.inicio) || 0, 'repetido', d.equipo ?? null, o.z, Date.now());
+}
+export function leerSuelto(cuenta, de, inicio) { const a = uno('SELECT datos FROM suelto WHERE cuenta=? AND de=? AND inicio=?', cuenta, de, inicio); if (!a) throw new Falla(404, 'No existe.'); return a.datos; }
 export function leerArchivo(cuenta, viaje, que) { const a = uno('SELECT datos FROM archivo WHERE cuenta=? AND viaje=? AND que=?', cuenta, viaje, que); if (!a) throw new Falla(404, 'Todavía no se subió.'); return a.datos; }
 
 /* ---------- quién está grabando ---------- */

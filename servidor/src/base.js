@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS equipo(id TEXT PRIMARY KEY, cuenta TEXT NOT NULL REFE
 CREATE TABLE IF NOT EXISTS objeto(cuenta TEXT NOT NULL REFERENCES cuenta(id) ON DELETE CASCADE, tipo TEXT NOT NULL, uid TEXT NOT NULL, datos TEXT, borrado INTEGER NOT NULL DEFAULT 0, cambiado INTEGER NOT NULL, rev INTEGER NOT NULL, equipo TEXT, desde INTEGER, hasta INTEGER, PRIMARY KEY(cuenta, tipo, uid)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS objeto_rev ON objeto(cuenta, rev);
 CREATE TABLE IF NOT EXISTS archivo(cuenta TEXT NOT NULL REFERENCES cuenta(id) ON DELETE CASCADE, viaje TEXT NOT NULL, que TEXT NOT NULL, datos BLOB NOT NULL, subido INTEGER NOT NULL, PRIMARY KEY(cuenta, viaje, que)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS suelto(cuenta TEXT NOT NULL REFERENCES cuenta(id) ON DELETE CASCADE, de TEXT NOT NULL, inicio INTEGER NOT NULL, motivo TEXT NOT NULL, equipo TEXT, datos BLOB NOT NULL, subido INTEGER NOT NULL, PRIMARY KEY(cuenta, de, inicio)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS sesion(id TEXT PRIMARY KEY, email TEXT NOT NULL, vence INTEGER NOT NULL);
 `);
 export const uno = (s, ...p) => db.prepare(s).get(...p), todos = (s, ...p) => db.prepare(s).all(...p), hace = (s, ...p) => db.prepare(s).run(...p), azar = (n = 16) => randomBytes(n).toString('hex');

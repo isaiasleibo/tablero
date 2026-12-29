@@ -1,5 +1,7 @@
 package com.tablero.app.nucleo
 
+import android.app.job.*
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build
@@ -80,11 +82,11 @@ object Nube {
     fun vincular(token: String, juntar: Boolean): JSONObject = json("/api/vincular", JSONObject().put("token", token).put("juntar", juntar)).also { anotar(it); sincronizar() }
     fun desvincular(sub: String): JSONObject = json("/api/desvincular", JSONObject().put("sub", sub)).also(::anotar)
     fun sacarEquipo(id: String): JSONObject { json("/api/equipo/sacar", JSONObject().put("id", id)); return verCuenta() }
-    fun compartir(si: Boolean): JSONObject = json("/api/compartir", JSONObject().put("si", si)).also { anotar(it); if (si) { callado { d -> d.execSQL("UPDATE viaje SET registro=1") }; sincronizar() } }
+    fun compartir(si: Boolean): JSONObject = json("/api/compartir", JSONObject().put("si", si)).also { anotar(it); if (si) { callado { d -> d.execSQL("UPDATE viaje SET registro=1") }; sincronizar() } else Registro.olvidarApartados() }
     /** Los viajes quedan en el celu. */
     fun salir() { runCatching { p.getString("equipo", null)?.let { json("/api/equipo/sacar", JSONObject().put("id", it)) } }; olvidar() }
     fun borrarCuenta() { json("/api/borrar"); olvidar() }
-    private fun olvidar() { p.edit().clear().commit(); conflictos = emptyList(); error = null; ultima = 0 }
+    private fun olvidar() { p.edit().clear().commit(); Registro.olvidarApartados(); NubeTrabajo.sacar(ctx); conflictos = emptyList(); error = null; ultima = 0 }
     val mail get() = p.getString("mail", null)
     val comparte get() = p.getBoolean("comparte", false)
 
@@ -92,18 +94,18 @@ object Nube {
 
     private var tPedida = 0L
     /** Cambió algo: en unos segundos sale, junto con lo que siga cambiando. */
-    fun pronto() { if (hay) Nucleo.h.apply { removeCallbacks(luego); postDelayed(luego, 4000) } }
+    fun pronto() { if (hay) Nucleo.h.apply { NubeTrabajo.poner(ctx); removeCallbacks(luego); postDelayed(luego, 4000) } }
     private val luego = Runnable { sincronizar() }
     /** Al abrir la app o cuando suena la alarma: no más de una vez cada tanto. */
     fun cadaTanto(ms: Long) { if (hay && SystemClock.elapsedRealtime() - tPedida > ms) sincronizar() }
     fun sincronizar() {
         if (!hay) return; tPedida = SystemClock.elapsedRealtime()
-        hilo.execute { runCatching(::ya).onFailure { android.util.Log.i("Nube", "No se pudo sincronizar", it) } }
+        hilo.execute { runCatching(::ya).onFailure { android.util.Log.i("Nube", "No se pudo sincronizar", it); if (hay) NubeTrabajo.poner(ctx) } }
     }
     /** En el hilo de quien llama, y si falla dice por qué. */
     @Synchronized fun ya() {
         if (!hay) return; ocupada = true
-        try { cambios(); archivos(); error = null; ultima = System.currentTimeMillis(); p.edit().putLong("ultima", ultima).apply() }
+        try { soltar(); cambios(); archivos(); NubeTrabajo.sacar(ctx); error = null; ultima = System.currentTimeMillis(); p.edit().putLong("ultima", ultima).apply() }
         catch (e: Exception) { error = (e as? Aviso)?.message ?: "Algo salió mal: ${e.message}"; throw e } finally { ocupada = false }
     }
 
@@ -137,6 +139,9 @@ object Nube {
             callado { d -> for (i in 0 until van.length()) van.getJSONObject(i).let { x -> val a = arrayOf<Any>(x.getString("uid"), x.getLong("cambiado")); if (x.optBoolean("borrado")) d.execSQL("DELETE FROM tacho WHERE uid=? AND cambiado=?", a) else d.execSQL("UPDATE ${x.getString("tipo")} SET sucio=0 WHERE uid=? AND cambiado=?", a) } }
             r.getJSONArray("cambios").let { l -> for (i in 0 until l.length()) llegan += l.getJSONObject(i) }
             rev = r.getLong("rev"); cuenta = r.getString("cuenta")
+            // Lo prendieron desde otro celu: los de éste también van.
+            if (!comparte && r.getBoolean("comparte")) callado { it.execSQL("UPDATE viaje SET registro=1") }
+            if (comparte && !r.getBoolean("comparte")) Registro.olvidarApartados()
             p.edit().putInt("equipos", r.getInt("equipos")).putBoolean("comparte", r.getBoolean("comparte")).apply()
             conflictos = r.getJSONArray("conflictos").let { l -> List(l.length()) { l.getJSONArray(it).run { getString(0) to getString(1) } } }
             if (!r.getBoolean("sigue") && mios().length() == 0) break
@@ -216,9 +221,18 @@ object Nube {
         }
         if (comparte) for (m in filas("SELECT id, uid FROM viaje WHERE fin IS NOT NULL AND sucio=0 AND registro=1 ORDER BY id DESC LIMIT 40")) {
             val id = m["id"] as Long
-            try { if (Registro.tiene(id)) { val f = Registro.comprimir(ctx, id, base, "para-subir"); pedir("PUT", "/api/viaje/${m["uid"]}/registro", f.readBytes()); f.delete() }; callado { it.execSQL("UPDATE viaje SET registro=0 WHERE id=$id") } } catch (e: NoEsta) {}
+            try { if (Registro.tiene(id)) { val f = Registro.comprimir(ctx, id, base, "para-subir"); if (f.length() < TOPE) pedir("PUT", "/api/viaje/${m["uid"]}/registro", f.readBytes()); f.delete() }; callado { it.execSQL("UPDATE viaje SET registro=0 WHERE id=$id") } } catch (e: NoEsta) {}
+        }
+        if (comparte) for (d in Registro.apartados()) {
+            val (inicio, motivo) = d.name.split('_', limit = 2); val z = Registro.comprimirApartado(d)
+            if (z.size < TOPE) pedir("PUT", "/api/suelto/$inicio/$motivo", z); d.deleteRecursively()
         }
     }
+    /** El servidor no acepta más: uno más grande se saltea, para que no trabe a los que siguen. */
+    private const val TOPE = 11_900_000
+
+    /** Los que perdieron al elegir entre dos viajes: antes de borrarlos, el servidor aparta su registro. */
+    private fun soltar() { for (u in p.getStringSet("soltar", null).orEmpty()) { if (comparte) json("/api/soltar", JSONObject().put("viaje", u)); synchronized(this) { p.edit().putStringSet("soltar", p.getStringSet("soltar", null).orEmpty() - u).commit() } } }
 
     /** Dos viajes a la vez: queda [uid], y el otro se borra en todos los celus. */
     fun resolver(uid: String) {
@@ -226,7 +240,9 @@ object Nube {
             val va = if (a == uid) b else a; val m = filas("SELECT * FROM viaje WHERE uid=?", va).firstOrNull() ?: continue
             // Los km se anotaron por minuto acá, y enteros si vino de otro celu: se sacan los dos.
             base.writableDatabase.execSQL("DELETE FROM andado WHERE viaje=? OR (viaje IS NULL AND auto=? AND t>? AND t<=?)", arrayOf<Any?>(va, m["auto"], m["inicio"], (m["fin"] as Long) + 60_000))
-            base.borrarViaje(m["id"] as Long); Registro.borrar(m["id"] as Long)
+            // Si su registro ya subió, lo aparta el servidor; si no, éste.
+            if (comparte && m["registro"] == 0L) { p.edit().putStringSet("soltar", p.getStringSet("soltar", null).orEmpty() + va).commit(); Registro.borrar(m["id"] as Long) } else Registro.descartar(ctx, m["id"] as Long, base, "repetido")
+            base.borrarViaje(m["id"] as Long)
         }
         conflictos = conflictos.filter { it.first != uid && it.second != uid }; sincronizar()
     }
@@ -244,4 +260,19 @@ object Nube {
         }
     }
     fun dejo() { if (hay && equipos > 1) latidos.execute { runCatching { json("/api/vivo", JSONObject().put("fin", true)) } } }
+}
+
+/** Lo que no pudo salir por falta de internet: Android lo despierta apenas vuelve, aunque la app esté cerrada o se reinicie el celu. */
+class NubeTrabajo : JobService() {
+    override fun onStartJob(q: JobParameters): Boolean {
+        Nucleo.iniciar(this); if (!Nube.hay) return false
+        Thread { val falta = runCatching { Nube.ya() }.isFailure && Nube.hay; jobFinished(q, falta) }.start(); return true
+    }
+    override fun onStopJob(q: JobParameters) = true
+    companion object {
+        private fun j(c: Context) = c.getSystemService(JobScheduler::class.java)
+        /** Con un minuto de margen: si la app está abierta, lo sube ella antes y esto se saca. */
+        fun poner(c: Context) { runCatching { if (j(c).getPendingJob(8) == null) j(c).schedule(JobInfo.Builder(8, ComponentName(c, NubeTrabajo::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(60_000).setPersisted(true).build()) } }
+        fun sacar(c: Context) { runCatching { j(c).cancel(8) } }
+    }
 }

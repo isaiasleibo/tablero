@@ -49,7 +49,7 @@ export function vincular(e, g, juntar) {
       if (uno('SELECT 1 FROM objeto WHERE cuenta=? AND tipo=? AND uid=?', e.cuenta, o.tipo, o.uid)) continue;
       const r = uno('UPDATE cuenta SET rev=rev+1 WHERE id=? RETURNING rev', e.cuenta).rev; hace('UPDATE objeto SET cuenta=?, rev=? WHERE cuenta=? AND tipo=? AND uid=?', e.cuenta, r, otra, o.tipo, o.uid);
     }
-    hace('UPDATE OR IGNORE archivo SET cuenta=? WHERE cuenta=?', e.cuenta, otra); hace('UPDATE google SET cuenta=? WHERE cuenta=?', e.cuenta, otra);
+    hace('UPDATE OR IGNORE archivo SET cuenta=? WHERE cuenta=?', e.cuenta, otra); hace('UPDATE OR IGNORE suelto SET cuenta=? WHERE cuenta=?', e.cuenta, otra); hace('UPDATE google SET cuenta=? WHERE cuenta=?', e.cuenta, otra);
     // Los celus de la otra bajan todo de nuevo: sus números de cambio eran de la cuenta vieja.
     hace('UPDATE equipo SET cuenta=? WHERE cuenta=?', e.cuenta, otra); hace('DELETE FROM cuenta WHERE id=?', otra);
   });
@@ -59,5 +59,5 @@ export function desvincular(e, sub) {
   hace('DELETE FROM google WHERE sub=? AND cuenta=?', sub, e.cuenta);
 }
 export const sacarEquipo = (e, id) => hace('DELETE FROM equipo WHERE id=? AND cuenta=?', id, e.cuenta);
-export const compartir = (e, si) => junto(() => { hace('UPDATE cuenta SET comparte=? WHERE id=?', si ? 1 : 0, e.cuenta); if (!si) hace("DELETE FROM archivo WHERE cuenta=? AND que='registro'", e.cuenta); });
+export const compartir = (e, si) => junto(() => { hace('UPDATE cuenta SET comparte=? WHERE id=?', si ? 1 : 0, e.cuenta); if (!si) { hace("DELETE FROM archivo WHERE cuenta=? AND que='registro'", e.cuenta); hace('DELETE FROM suelto WHERE cuenta=?', e.cuenta); } });
 export const borrarCuenta = (e) => hace('DELETE FROM cuenta WHERE id=?', e.cuenta);

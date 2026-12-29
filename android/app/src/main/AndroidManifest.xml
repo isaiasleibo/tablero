@@ -109,6 +109,7 @@
         <receiver android:name=".AvisoCarga" android:exported="false" />
         <receiver android:name=".AvisoViaje" android:exported="false" />
         <receiver android:name=".nucleo.Vigia" android:exported="false" />
+        <service android:name=".nucleo.NubeTrabajo" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".nucleo.VigiaTrabajo" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver android:name=".nucleo.Despertador" android:exported="true">

@@ -33,6 +33,7 @@ export function LosAjustes({ f }) {
       <Fila nombre="Permisos" detalle={faltan.length ? `Faltan ${faltan.length}: ${faltan.map((x) => x.nombre).join(', ')}` : 'Todos dados'} icono="escudo" tono={faltan.length ? 'var(--naranja)' : 'var(--verde)'} onClick={() => a.abrir('permisos')} />
       <Fila nombre="Tema" detalle={TEMAS.find((x) => x[0] === aj.tema)?.[1]} icono="tema" onClick={() => pon('tema')} />
       <Fila nombre="Corregir la altura" detalle={f.correccion ? `Con una corrección de ${num(f.correccion)} m` : 'Si sabés la altura real de donde estás'} icono="altimetro" onClick={() => a.abrir('altura')} />
+      <Fila nombre={f.version?.nueva ? `Hay una versión nueva: ${f.version.nueva.numero}` : 'Buscar actualizaciones'} detalle={`Tenés la ${f.version?.actual ?? '--'}`} icono="celu" tono={f.version?.nueva ? 'var(--turquesa)' : undefined} onClick={() => (f.version?.nueva ? a.abrir('version') : a.hacer(async () => ((await tablero.buscarVersion()).hay ? a.abrir('version') : a.avisar('Tenés la última versión'))))} />
       <Fila nombre="Diagnóstico" detalle="Qué datos llegan y de dónde" icono="info" onClick={() => a.abrir('diagnostico')} />
     </Lista>
     {elige === 'espera' && <Elegir titulo="Terminar al apagar el auto" texto="El viaje queda guardado hasta el momento en que lo apagaste o desconectaste." l={ESPERAS} cual={aj.espera} alCerrar={() => pon('')} alElegir={(x) => a.ajustar('espera', x)} />}

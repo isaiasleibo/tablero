@@ -17,6 +17,7 @@
 - **La cámara se calcula acá** (`Encuadre`, con prueba): con el margen de MapLibre, al terminar la repetición quedaba lejísimos. Y `easeCamera`, no `animateCamera`, que se aleja y vuelve.
 - **El auto y la línea de la repetición los dibuja `estela.js`**, una capa propia adentro del mapa (3.4.0). Con una fuente GeoJSON había que rehacer la línea en otro hilo en cada paso, y el auto llegaba tarde y a los saltos. La línea se carga una vez y por cuadro cambia sólo hasta qué km se anduvo.
 - En la repetición, **React no se vuelve a armar en cada cuadro**: el mapa y la barra leen el milisegundo de una referencia (`T`), y los números cambian diez veces por segundo. La barra es el perfil de altura del día.
+- **Lo que da `Andar.Provider` tiene que ser siempre el mismo objeto** mientras nada cambie, y lo tapado queda congelado (`QUIETAS`, `App.jsx`): hasta la 3.4.0, con cada dato en vivo se rearmaba toda la app dos veces por segundo, también debajo de la repetición.
 - **La altura abarca al menos 50 metros** en todos los gráficos (pedido de Isaías): una zona llana no se dibuja como una montaña. Los demás datos del viaje tienen su mínimo en `RANGO` (`Detalle.jsx`).
 - **«Todos los datos» de un viaje** va plegado, por grupos, y cada dato se abre con su curva. Isaías pidió muchísimos datos, pero no a la vista.
 - **Viajes muestra días, no viajes.** Cada día lleva la foto de su recorrido (`FotoRecorrido`, se saca una vez y queda en la caché). Adentro: mapa, totales y, abajo de todo, los viajes con sus paradas.

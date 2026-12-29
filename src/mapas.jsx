@@ -2,7 +2,7 @@
  * Los mapas: calles de OpenFreeMap (datos de OpenStreetMap, sin clave) con los colores de Tablero, que van en la app
  * (`recursos/mapas.mjs`). Sin internet queda el recorrido solo. Un tramo es una lista de [lat, lon].
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import maplibre from 'maplibre-gl';
 
 import noche from './calles/mapa-noche.json';
@@ -132,13 +132,13 @@ export function MapaVivo({ aca, traza, abajo = 40, activa }) {
 }
 
 /** El mapa de la repetición: el camino que falta, apenas marcado; el hecho, encendido; y la cámara atrás del auto. `T` es una referencia al milisegundo: el mapa la mira solo, sin que la pantalla se vuelva a armar. */
-export function MapaPelicula({ peli, T, sigue, ritmo, aire, alListo }) {
+export const MapaPelicula = memo(function MapaPelicula({ peli, T, sigue, ritmo, aire, alListo }) {
   const caja = useRef(null), [listo, pon] = useState(false), [vivo, ponVivo] = useState(false), [fuera, ponFuera] = useState(false), estado = useRef({}); estado.current.ritmo = ritmo;
   const tramos = useMemo(() => { const g = []; for (const n of peli.nodos) (g[n.viaje] ??= []).push([n.lat, n.lon]); return g; }, [peli]), dentro = useMemo(() => peli.paradas.filter((p) => p.dentro).map((p) => [peli.nodos[p.nodo].lat, peli.nodos[p.nodo].lon]), [peli]), salida = useMemo(() => peli.en(0), [peli]);
   useEffect(() => { const t = setTimeout(() => ponVivo(true), 420), u = setTimeout(() => alListo(), 5000); return () => { clearTimeout(t); clearTimeout(u); }; }, []);
   useEffect(() => { if (listo) { const t = setTimeout(() => ponFuera(true), 850); return () => clearTimeout(t); } }, [listo]);
   return <>{vivo && <Lienzo {...{ caja, tramos, dentro, aire, estado, peli, T, sigue }} alListo={() => { pon(true); alListo(); }} />}{!fuera && <div className={`tapa-mapa ${listo ? 'fuera' : ''}`}><Dibujado tramos={tramos} aire={aire} paradas={dentro} cuadro={salida} /></div>}</>;
-}
+});
 function Lienzo({ caja, tramos, dentro, aire, estado, peli, T, sigue, alListo }) {
   const [n, pon] = useState(0), dibujo = useRef({ q: peli.en(T.current), halo: 22, alfa: 0.25 });
   const r = usarMapa(caja, true, (m) => {

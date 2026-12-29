@@ -12,16 +12,20 @@ import { Adaptador, Obds, Registro } from './Obd.jsx';
 import { CorregirAltura, Diagnostico, LosAjustes, LosAutos, LosPermisos, UnAuto } from './Ajustes.jsx';
 import { Conflictos, Cuenta } from './Cuenta.jsx';
 import { Clima } from './Clima.jsx';
+import { Actualizar } from './Version.jsx';
 import { Asistente } from './Asistente.jsx';
 
 const PARTES = [['inicio', 'Inicio', 'casa'], ['viajes', 'Viajes', 'viaje'], ['consumo', 'Consumo', 'consumo'], ['obd', 'OBD2', 'motor'], ['ajustes', 'Ajustes', 'ajustes']];
 /** Lo que se abre encima de una sección: `a.abrir('dia', { ids })`. */
-const ENCIMA = { viaje: UnViaje, dia: ElDia, repetir: Repetir, carga: UnaCarga, auto: UnAuto, autos: LosAutos, adaptador: Adaptador, registro: Registro, permisos: LosPermisos, altura: CorregirAltura, clima: Clima, cuenta: Cuenta, conflictos: Conflictos, diagnostico: Diagnostico };
+const ENCIMA = { viaje: UnViaje, dia: ElDia, repetir: Repetir, carga: UnaCarga, auto: UnAuto, autos: LosAutos, adaptador: Adaptador, registro: Registro, permisos: LosPermisos, altura: CorregirAltura, clima: Clima, cuenta: Cuenta, conflictos: Conflictos, diagnostico: Diagnostico, version: Actualizar };
+/** Las que no muestran nada en vivo: no se vuelven a armar cuando llegan datos. */
+const QUIETAS = new Set(['viaje', 'dia', 'repetir']);
 
 /** Lo que se ve en un instante: dos veces por segundo, y sólo si cambió. El recorrido viaja aparte, porque es largo. */
-function usarFoto() {
+function usarFoto(calma) {
   const [f, pon] = useState(null), antes = useRef(''), traza = useRef({ id: 0, n: -1, l: [] });
-  usarCada(500, async () => {
+  // Durante la repetición, de fondo, alcanza con menos.
+  usarCada(calma ? 2500 : 500, async () => {
     const t = traza.current, e = await tablero.estado({ viaje: t.id, puntos: t.n });
     if (e.viaje) { if (e.viaje.traza) traza.current = { id: e.viaje.id, n: e.viaje.puntos, l: e.viaje.traza }; e.viaje.traza = traza.current.l; } else traza.current = { id: 0, n: -1, l: [] };
     // Sin un viaje, la hora sola no cambia nada de lo que se ve.
@@ -32,7 +36,7 @@ function usarFoto() {
 const verTema = (t) => { const o = t === 'oscuro' || (t !== 'claro' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.tema = o ? 'oscuro' : 'claro'; if (esNativo) SystemBars.setStyle({ style: o ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {}); };
 
 export function App() {
-  const f = usarFoto(), [aj, ponAj] = useState(inicial.ajustes), [parte, ponParte] = useState(0), [viene, ponViene] = useState(null), [pila, ponPila] = useState([]), [permisos, ponPermisos] = useState([]), [cambios, sumar] = useState(0), [terminar, ponTerminar] = useState(false), [aviso, ponAviso] = useState(null);
+  const [pila, ponPila] = useState([]), f = usarFoto(pila.some((x) => x.que === 'repetir' && !x.va)), [aj, ponAj] = useState(inicial.ajustes), [parte, ponParte] = useState(0), [viene, ponViene] = useState(null), [permisos, ponPermisos] = useState([]), [cambios, sumar] = useState(0), [terminar, ponTerminar] = useState(false), [aviso, ponAviso] = useState(null);
   const n = useRef(0), visto = useRef(Date.now() - 6000), tAviso = useRef(0);
   useEffect(() => { verTema(aj.tema); const m = matchMedia('(prefers-color-scheme: dark)'), g = () => verTema(aj.tema); m.addEventListener('change', g); return () => m.removeEventListener('change', g); }, [aj.tema]);
   usarCada(3000, async () => { const p = (await tablero.permisos()).permisos; ponPermisos((a) => (JSON.stringify(a) === JSON.stringify(p) ? a : p)); });
@@ -52,7 +56,8 @@ export function App() {
       ajustar: async (cual, valor) => ponAj(await tablero.ponerAjuste({ cual, valor })), releerAjustes: async () => ponAj(await tablero.ajustes()),
     };
   }, []);
-  const faltan = permisos.filter((p) => !p.si), todo = { ...a, aj, permisos, faltan, cambios, parte };
+  // Siempre el mismo mientras no cambie: si no, con cada dato se rearmaba toda la app, también lo tapado.
+  const todo = useMemo(() => ({ ...a, aj, permisos, faltan: permisos.filter((p) => !p.si), cambios, parte }), [a, aj, permisos, cambios, parte]);
   useEffect(() => { const x = f?.aviso; if (x && x.hora > visto.current) { visto.current = x.hora; avisar(x.texto); } }, [f?.aviso?.hora]);
   const hay = pila.filter((x) => !x.va).length;
   usarVolver(parte !== 0, () => a.ir(0)); usarVolver(hay > 0, a.volver);
@@ -74,7 +79,9 @@ function Encima({ x, tapada, f }) {
   useEffect(() => { const r = requestAnimationFrame(() => requestAnimationFrame(() => pon(''))); return () => cancelAnimationFrame(r); }, []);
   useEffect(() => { ponOculta(false); if (T) { const t = setTimeout(() => ponOculta(true), 480); return () => clearTimeout(t); } }, [T]);
   const cual = x.va ? 'ido' : e || (T ? `tapada ${tapada[0].que === 'repetir' ? 'bajo-peli' : ''}` : '');
-  return <div className={`encima ${x.que === 'repetir' ? 'adentro-de' : ''} ${cual} ${oculta ? 'oculta' : ''}`}><C {...x.p} f={f} activa={!T && !x.va} /></div>;
+  const g = useRef(f), activa = !T && !x.va; if (activa && !QUIETAS.has(x.que)) g.current = f; const ve = g.current;
+  const cuerpo = useMemo(() => <C {...x.p} f={ve} activa={activa} />, [C, x.p, ve, activa]);
+  return <div className={`encima ${x.que === 'repetir' ? 'adentro-de' : ''} ${cual} ${oculta ? 'oculta' : ''}`}>{cuerpo}</div>;
 }
 
 function Secciones({ f: ahora, parte, viene, atras, graba, alIr }) {

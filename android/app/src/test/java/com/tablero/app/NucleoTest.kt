@@ -124,6 +124,12 @@ class NucleoTest {
         val k = Tanque(88.0); repeat(1000) { k.sumar(88.0, 60.0, 0.0, 55.0, 1.0) }; assertEquals(100.0, k.tope, 0.0)
     }
 
+    @Test fun `una versión nueva`() {
+        assertTrue(Version.mayor("3.10.0", "3.9.9")); assertTrue(Version.mayor("3.5.1", "3.5")); assertFalse(Version.mayor("3.5.0", "3.5")); assertFalse(Version.mayor("3.4.9", "3.5.0"))
+        fun j(tag: String, url: String) = """{"tag_name":"$tag","body":"- Algo","assets":[{"browser_download_url":"https://github.com/isaiasleibo/tablero/releases/download/$tag/notas.txt"},{"browser_download_url":"$url"}]}"""
+        val u = "https://github.com/isaiasleibo/tablero/releases/download/v9.1.0/Tablero-9.1.0.apk"; val v = Version.leer(j("v9.1.0", u))!!; assertEquals("9.1.0", v.numero); assertEquals(u, v.url); assertNull(Version.leer(j("v9.1.0", "https://otro.com/x.apk"))); assertNull(Version.leer(j("prueba", u)))
+    }
+
     @Test fun clima() {
         fun j(codigo: Int, horas: String) = """{"current":{"temperature_2m":31.1,"apparent_temperature":32.3,"weather_code":$codigo,"is_day":1,"wind_speed_10m":16.1,"wind_gusts_10m":null,"relative_humidity_2m":50},"hourly":{"time":[1000,4600,8200],"temperature_2m":[31.1,null,27.0],"precipitation_probability":[13,24,80],"weather_code":[$horas],"is_day":[1,1,0]},"daily":{"time":[0,86400],"temperature_2m_max":[32.4,25.2],"temperature_2m_min":[21.6,16.5],"precipitation_probability_max":[31,null],"weather_code":[95,999]}}"""
         val t = Clima.leer(j(2, "1,1,95"), 0); assertEquals("solnube", t.icono); assertNull(t.rafagas); assertEquals(2, t.horas.size); assertEquals(Cielo.TORMENTA, t.lluviaDesde(1_000_000)!!.cielo); assertNull(t.lluviaDesde(9_000_000)); assertNull(t.dias[1].cielo); assertNull(t.dias[1].lluvia)

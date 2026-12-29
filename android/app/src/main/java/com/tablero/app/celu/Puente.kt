@@ -67,14 +67,14 @@ class Puente : Plugin() {
 
     /** Lo que no cambia mientras la app está abierta. */
     @PluginMethod fun arranque(c: PluginCall) {
-        listo = true
+        listo = true; Version.mirar(context)
         c.resolve(js("claves" to lista(Clave.entries.map { js("id" to it.id, "nombre" to it.nombre, "unidad" to it.unidad, "decimales" to it.decimales) }), "ventana" to (activity is VentanaCarga), "marca" to textoMarca(), "ajustes" to ajustesJson()))
     }
 
     /** Todo lo que se ve en un instante. El recorrido va sólo si creció desde el último pedido (`viaje` y `puntos`). */
     @PluginMethod fun estado(c: PluginCall) = c.probar {
         val datos = JSObject(); for (k in Clave.entries) n.datos.leer(k)?.let { datos.put(k.id, js("v" to it.valor, "f" to it.fuente.name)) }
-        val ds = n.viaje?.desnivel ?: n.desnivelVivo
+        val ds = n.viaje?.desnivel ?: n.desnivelVivo; Version.mirar(context)
         js("datos" to datos, "hora" to System.currentTimeMillis(), "conectado" to n.conectado, "marca" to n.marcaAuto, "modelo" to n.modeloAuto, "anio" to n.anioAuto, "combustible" to n.combustibleAuto, "auto" to n.auto?.let(::js), "simulado" to n.simulado,
             "rango" to n.ajustes.rango, "correccion" to n.ajustes.correccionAltura,
             "obd" to js("estado" to n.obd.estado.name, "texto" to n.obd.estado.texto, "detalle" to n.obd.detalle, "protocolo" to n.obd.protocolo, "soportados" to n.obd.soportados.size, "equipo" to if (n.emulador && n.hayObd) "Simulado" else n.ajustes.obdEquipo?.let { n.ajustes.obdNombre ?: "Adaptador" }),
@@ -89,6 +89,7 @@ class Puente : Plugin() {
             "dudas" to lista(n.dudas.map { js("id" to it["id"], "inicio" to it["inicio"], "fin" to it["fin"], "km" to it["km"], "duda" to it["duda"]) }),
             "autos" to if (n.viaje?.duda ?: 0 > 0 || n.dudas.isNotEmpty()) lista(n.opciones().map { js("id" to it.id, "nombre" to it.nombre) }) else JSArray(),
             "nube" to js("hay" to Nube.hay, "mail" to Nube.mail, "ultima" to Nube.ultima, "error" to Nube.error, "ocupada" to Nube.ocupada, "conflictos" to Nube.conflictos.size, "cedido" to n.cedido),
+            "version" to js("actual" to Version.actual(context), "callada" to Version.callada(context), "nueva" to Version.nueva(context)?.let { js("numero" to it.numero, "url" to it.url, "notas" to it.notas) }),
             "aviso" to n.aviso?.let { js("hora" to it.first, "texto" to it.second) })
     }
     @PluginMethod fun serie(c: PluginCall) = c.probar { js("serie" to lista(n.serie(Clave.porId.getValue(c.getString("clave")!!)))) }
@@ -206,6 +207,8 @@ class Puente : Plugin() {
 
     private fun ajustesJson() = n.ajustes.let { js("iniciarAuto" to it.iniciarAuto, "iniciarObd" to it.iniciarObd, "iniciarMov" to it.iniciarMov, "espera" to it.espera, "avisarCarga" to it.avisarCarga, "tema" to it.tema, "asistente" to it.asistente, "tactil" to it.tactil, "rango" to it.rango) }
     @PluginMethod fun ajustes(c: PluginCall) = c.resolve(ajustesJson())
+    @PluginMethod fun buscarVersion(c: PluginCall) = fondo(c) { try { Version.ya(context) } catch (e: Exception) { throw Aviso("No se pudo preguntar. Fijate si hay internet.") }; js("hay" to (Version.nueva(context) != null)) }
+    @PluginMethod fun callarVersion(c: PluginCall) = c.probar { Version.callar(context) }
     @PluginMethod fun ponerAjuste(c: PluginCall) = c.probar {
         val a = n.ajustes; fun si() = c.getBoolean("valor")!!
         when (c.getString("cual")) {

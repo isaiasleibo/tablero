@@ -56,6 +56,7 @@ function Panel({ f, u, activa }) {
     {f.nube?.conflictos > 0 && <Pendiente icono="aviso" tono="var(--naranja)" t={f.nube.conflictos === 1 ? 'Dos viajes a la misma hora' : `${f.nube.conflictos} viajes repetidos`} d="Se grabaron en dos celus. Tocá para elegir cuál queda" onClick={() => a.abrir('conflictos')} />}
     {f.nube?.cedido && <AvisoCaja tono="var(--turquesa)"><div><div className="t-medio">Está grabando otro celu</div><Explica>Este viaje lo guarda el otro, y acá aparece al terminar.</Explica></div></AvisoCaja>}
     {a.faltan.length > 0 && <Pendiente icono="aviso" tono="var(--naranja)" t={a.faltan.length === 1 ? 'Falta un permiso' : `Faltan ${a.faltan.length} permisos`} d={a.faltan.map((x) => x.nombre).join(', ')} onClick={() => a.abrir('permisos')} />}
+    {f.version?.nueva && !f.version.callada && !f.viaje && <Pendiente icono="celu" t={`Hay una versión nueva: ${f.version.nueva.numero}`} d="Tocá para ver qué cambia y descargarla" onClick={() => a.abrir('version')} />}
     {f.recarga && <Pendiente icono="consumo" t={`¿Cargaste unos ${num(f.recarga.litros)} litros?`} d="Tocá para poner cuánto pagaste" onClick={() => a.abrir('carga', { recarga: f.recarga })} />}
     {f.auto?.tanque == null && <Pendiente icono="auto" t="Completá los datos del auto" d="Con la capacidad del tanque se calcula el consumo" onClick={() => a.abrir('auto', { auto: f.auto })} />}
     <div className="relojes" ref={rel}>

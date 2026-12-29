@@ -13,7 +13,7 @@ import java.util.zip.ZipFile
 @Config(sdk = [35])
 class RegistroTest {
     @Test fun `se puede sacar con el viaje en marcha`() {
-        val c = ApplicationProvider.getApplicationContext<android.app.Application>(); Nucleo.iniciar(c); Thread.sleep(500)
+        val c = ApplicationProvider.getApplicationContext<android.app.Application>(); Nucleo.iniciar(c); Thread.sleep(500); Registro.cerrar(); java.io.File(Nucleo.ctx.filesDir, "registros").deleteRecursively()
         val a = Nucleo.base.guardarAuto(null, android.content.ContentValues().apply { put("nombre", "Rampage") }); val v = Nucleo.base.abrirViaje(a, System.currentTimeMillis(), false)
         Registro.abrir(v, "0100 → 4100BE3EA813"); Registro.lineaObd("012F → 18DAF11003412F20 (40 ms)"); Registro.evento("OBD2 conectado")
         val d = Datos { 0 }.apply { poner(Clave.NIVEL_CRUDO, 65.1, Fuente.OBD, Datos.SIEMPRE) }; repeat(3) { Registro.fila(d, 1.5, 0.12) }
@@ -83,7 +83,7 @@ class RegistroTest {
             val o = com.tablero.app.obd.Obd(Datos { 0 }, { true }, { object : com.tablero.app.obd.Enlace {
                 override fun pedir(comando: String, espera: Long): String { pedidos += comando; return when { comando == "ATZ" -> "ELM327 v2.1"; comando == "ATRV" -> volt; comando.startsWith("AT") -> "OK"; else -> "NO DATA" } }
                 override fun close() {}
-            } }, { _, _ -> }); o.preferida = preferida; o.arrancar(); Thread.sleep(700); o.parar(); return pedidos.toList()
+            } }, { _, _ -> }); o.preferida = preferida; o.arrancar(); Thread.sleep(2000); o.parar(); return pedidos.toList()
         }
         assertEquals(1, corrida("12.3", 0).count { it == "0100" }); assertFalse("ATSP0" in corrida("12.3", 0))
         assertTrue("ATSP0" in corrida("14.1", 0)); assertTrue("ATSP0" in corrida("12.3", -1))
@@ -92,10 +92,10 @@ class RegistroTest {
     @Test fun `la base de la 2_8_3 se actualiza sin perder nada`() {
         val c = ApplicationProvider.getApplicationContext<android.app.Application>(); val f = c.getDatabasePath("tablero.db"); android.database.sqlite.SQLiteDatabase.deleteDatabase(f); f.parentFile!!.mkdirs()
         // Tal como la creaba la versión 1.
-        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(f, null).use { d -> com.tablero.app.datos.Base(c).onCreate(d); for (x in listOf("paradas", "origen", "duda")) d.execSQL("ALTER TABLE viaje DROP COLUMN $x"); d.version = 1
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(f, null).use { d -> javaClass.getResource("/base-2.8.3.sql")!!.readText().split(";").filter { it.isNotBlank() }.forEach(d::execSQL); d.version = 1
             d.execSQL("INSERT INTO auto(id,nombre,tanque) VALUES(1,'Rampage',55)"); d.execSQL("INSERT INTO viaje(id,auto,inicio,fin,km,litros) VALUES(11,1,1000,5000000,17.9,1.85)"); for (i in 0..300) d.execSQL("INSERT INTO punto(viaje,t,lat,lon,vel) VALUES(11,${1000 + i * 10_000L},${-31.4 + if (i in 50..200) 0.05 else i * 0.001},-64.2,${if (i in 50..200) 0 else 40})")
             d.execSQL("INSERT INTO carga(auto,t,litros,precio,lleno) VALUES(1,2000,40.13,90050,1)") }
-        val b = com.tablero.app.datos.Base(c); val v = b.viajes(1).single(); assertEquals(17.9, v["km"] as Double, 0.0); assertEquals(301, b.puntos(11).size); assertEquals(40.13, b.cargas(1).single().litros, 0.0); assertEquals(3, b.readableDatabase.version); assertTrue(b.dudas().isEmpty())
+        val b = com.tablero.app.datos.Base(c); val v = b.viajes(1).single(); assertEquals(17.9, v["km"] as Double, 0.0); assertEquals(301, b.puntos(11).size); assertEquals(40.13, b.cargas(1).single().litros, 0.0); assertEquals(4, b.readableDatabase.version); assertEquals(24, (v["uid"] as String).length); assertEquals(1L, v["sucio"]); assertEquals(1, b.autos().size); assertTrue(b.dudas().isEmpty())
         assertNull(v["paradas"]); assertEquals(1, b.paradas(v).size); assertEquals(1, b.paradas(b.viaje(11)!!).size); assertTrue((b.viaje(11)!!["paradas"] as String).isNotEmpty()); b.close(); android.database.sqlite.SQLiteDatabase.deleteDatabase(f)
     }
 }

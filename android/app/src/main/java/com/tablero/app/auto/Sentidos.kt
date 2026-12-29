@@ -34,7 +34,7 @@ object Sentidos {
     private val oyente = object : CarConnectionCallback() {
         override fun onConnected(x: Car) {
             com.tablero.app.nucleo.Registro.evento("Conectado con los sensores del auto")
-            runCatching { x.getCarManager(CarInfoManager::class.java).let { Nucleo.datosDelAuto(it.manufacturer, it.model, it.modelYear?.trim()?.toIntOrNull()) } }.onFailure { Log.w("Sentidos", "No dijo qué auto es", it) }
+            runCatching { x.getCarManager(CarInfoManager::class.java).let { runCatching { Nucleo.ver(com.tablero.app.nucleo.Huellas.RADIO, it.vehicleId) }; Nucleo.datosDelAuto(it.manufacturer, it.model, it.modelYear?.trim()?.toIntOrNull()) } }.onFailure { Log.w("Sentidos", "No dijo qué auto es", it) }
             runCatching { com.tablero.app.nucleo.Registro.evento("Sensores que ofrece: ${x.getCarManager(CarSensorManager::class.java).supportedSensors.toList()}") }
             runCatching { x.getCarManager(CarSensorManager::class.java).addListener(brujula, CarSensorManager.SENSOR_TYPE_COMPASS, CarSensorManager.SENSOR_RATE_NORMAL) }.onFailure { Log.w("Sentidos", "Sin brújula", it) }
         }

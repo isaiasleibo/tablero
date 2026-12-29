@@ -6,6 +6,7 @@ Los datos del auto (Android Auto) y del GPS, en vivo en Android Auto y en el cel
   - `celu/`: el puente con la interfaz del celu. `VentanaCarga.kt` es la misma interfaz, para el widget.
   - `nucleo/`: datos en vivo, consumo, altímetro, viajes y el servicio en segundo plano.
   - `auto/`: Android Auto. `datos/`: SQLite y exportar a GPX y CSV.
+- `servidor/`: las cuentas y la sincronización entre celus. Es optativo: sin cuenta, la app anda completa.
 - `emuladores/`: los emuladores de Android Auto. `./emuladores/emulador 1..5`
 - `src/`: las pantallas del celu, en HTML y CSS (React, Capacitor). `npm run dev` las abre en la compu con datos de muestra.
 

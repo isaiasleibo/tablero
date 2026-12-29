@@ -53,7 +53,7 @@ class Puente : Plugin() {
     private fun js(m: Map<String, Any?>) = js(*m.toList().toTypedArray())
     private fun lista(l: Iterable<Any?>) = JSArray().apply { l.forEach { put(it ?: JSONObject.NULL) } }
     private fun js(c: Consumo?) = c?.let { js("valor" to it.valor, "fuente" to it.fuente, "medido" to it.medido) }
-    private fun js(a: Auto) = js("id" to a.id, "nombre" to a.nombre, "marca" to a.marca, "modelo" to a.modelo, "anio" to a.anio, "combustible" to a.combustible, "tanque" to a.tanque, "cilindrada" to a.cilindrada)
+    private fun js(a: Auto) = js("id" to a.id, "nombre" to a.nombre, "marca" to a.marca, "modelo" to a.modelo, "anio" to a.anio, "combustible" to a.combustible, "tanque" to a.tanque, "cilindrada" to a.cilindrada, "preferido" to a.preferido)
     private fun PluginCall.larga(k: String): Long? = if (data.isNull(k)) null else data.optLong(k, -1).takeIf { it >= 0 }
     private fun PluginCall.num(k: String): Double? = if (data.isNull(k)) null else data.optDouble(k).takeIf { !it.isNaN() }
     private fun PluginCall.texto(k: String): String? = if (data.isNull(k)) null else data.optString(k).trim().ifEmpty { null }
@@ -86,7 +86,9 @@ class Puente : Plugin() {
             "recarga" to n.ajustes.recarga?.let { js("litros" to it.litros, "antes" to it.antes, "despues" to it.despues, "hora" to it.hora, "lleno" to it.lleno) },
             "clima" to Clima.actual()?.let { t -> js("leido" to t.leido, "temp" to t.temp, "sensacion" to t.sensacion, "icono" to t.icono, "cielo" to t.cielo?.nombre, "viento" to t.viento, "rafagas" to t.rafagas, "humedad" to t.humedad, "fuente" to t.fuente, "lluvia" to t.lluviaDesde(System.currentTimeMillis())?.let { js("t" to it.t, "cielo" to it.cielo?.nombre) },
                 "horas" to lista(t.horas.map { js("t" to it.t, "temp" to it.temp, "lluvia" to it.lluvia, "icono" to it.icono) }), "dias" to lista(t.dias.map { js("t" to it.t, "max" to it.max, "min" to it.min, "lluvia" to it.lluvia, "icono" to it.cielo?.icono, "cielo" to it.cielo?.nombre) })) },
-            "dudas" to lista(n.dudas.map { js("id" to it["id"], "inicio" to it["inicio"], "fin" to it["fin"], "km" to it["km"]) }),
+            "dudas" to lista(n.dudas.map { js("id" to it["id"], "inicio" to it["inicio"], "fin" to it["fin"], "km" to it["km"], "duda" to it["duda"]) }),
+            "autos" to if (n.viaje?.duda ?: 0 > 0 || n.dudas.isNotEmpty()) lista(n.opciones().map { js("id" to it.id, "nombre" to it.nombre) }) else JSArray(),
+            "nube" to js("hay" to Nube.hay, "mail" to Nube.mail, "ultima" to Nube.ultima, "error" to Nube.error, "ocupada" to Nube.ocupada, "conflictos" to Nube.conflictos.size, "cedido" to n.cedido),
             "aviso" to n.aviso?.let { js("hora" to it.first, "texto" to it.second) })
     }
     @PluginMethod fun serie(c: PluginCall) = c.probar { js("serie" to lista(n.serie(Clave.porId.getValue(c.getString("clave")!!)))) }
@@ -99,7 +101,8 @@ class Puente : Plugin() {
     private fun viajeJs(m: Map<String, Any?>) = js(CAMPOS.associateWith { if (it == "fin") m[it] ?: m["inicio"] else m[it] } + ("paradas" to lista(n.base.paradas(m).map { js("desde" to it.desde, "hasta" to it.hasta, "lat" to it.lat, "lon" to it.lon) })))
     @PluginMethod fun empezar(c: PluginCall) { n.empezar { c.resolve() } }
     @PluginMethod fun detener(c: PluginCall) { n.detener { c.resolve(js("guardado" to it)) } }
-    @PluginMethod fun viajes(c: PluginCall) = fondo(c) { js("viajes" to lista(n.base.viajes(n.auto?.id).map(::viajeJs))) }
+    /** Los de todos los autos no: los del que está en uso. Los que se pisan con otro esperan a que la persona elija. */
+    @PluginMethod fun viajes(c: PluginCall) = fondo(c) { val no = Nube.conflictos.flatMapTo(HashSet()) { listOf(it.first, it.second) }; js("viajes" to lista(n.base.viajes(n.auto?.id).filter { it["uid"] !in no }.map(::viajeJs))) }
     /** El dibujo de cada viaje, para las listas: [lat, lon]. */
     @PluginMethod fun trazos(c: PluginCall) = fondo(c) { js("trazos" to lista(c.ids().map { id -> lista(n.base.recorrido(id, 160).map { lista(it.toList()) }) })) }
     /** Los viajes de un día, del primero al último: [hora, lat, lon, velocidad, altura]. Entre todos, no más de `tope` puntos; el archivo exportado los lleva todos. */
@@ -108,7 +111,7 @@ class Puente : Plugin() {
         val cada = (l.sumOf { it.second.size } + tope - 1) / tope
         js("viajes" to lista(l.map { (v, ps) -> js("viaje" to viajeJs(v), "puntos" to lista(ps.filterIndexed { i, _ -> cada <= 1 || i % cada == 0 || i == ps.size - 1 }.map { lista(listOf(it.t, it.lat, it.lon, it.vel, it.altura)) })) }))
     }
-    @PluginMethod fun borrarViaje(c: PluginCall) = fondo(c) { val id = c.larga("id")!!; n.base.borrarViaje(id); Registro.borrar(id) }
+    @PluginMethod fun borrarViaje(c: PluginCall) = fondo(c) { val id = c.larga("id")!!; n.base.borrarViaje(id); Registro.borrar(id); Nube.pronto() }
     private fun compartir(f: File, tipo: String) = activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(tipo).putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
     @PluginMethod fun exportar(c: PluginCall) = fondo(c) {
         val id = c.larga("id")!!; val f = c.getString("formato")!!; require(f == "gpx" || f == "csv")
@@ -119,23 +122,29 @@ class Puente : Plugin() {
     /** Todo lo que se registró de un viaje, también si sigue en marcha. */
     @PluginMethod fun compartirRegistroViaje(c: PluginCall) = fondo(c) { compartir(Registro.comprimir(context, c.larga("id")!!, n.base), "application/zip") }
     /** «¿Era tu auto?» */
-    @PluginMethod fun confirmarViaje(c: PluginCall) { n.confirmarViaje(c.larga("id")!!, c.getBoolean("si")!!); n.h.post { c.resolve() } }
+    @PluginMethod fun confirmarViaje(c: PluginCall) { n.confirmarViaje(c.larga("id")!!, c.getBoolean("si")!!, c.larga("auto")); n.h.post { c.resolve() } }
     /** Mientras se repite un viaje, la pantalla no se apaga. */
     @PluginMethod fun despierta(c: PluginCall) { val si = c.getBoolean("si", false)!!; activity.runOnUiThread { activity.window.run { if (si) addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }; c.resolve() }
 
     /* ---------- autos y cargas ---------- */
 
-    @PluginMethod fun autos(c: PluginCall) = fondo(c) { js("autos" to lista(n.base.autos().map(::js))) }
+    @PluginMethod fun autos(c: PluginCall) = fondo(c) {
+        val h = n.base.huellas().entries.groupBy({ it.value }) { Huellas.tipo(it.key) }
+        js("autos" to lista(n.opciones().sortedBy { it.id }.map { a -> js(a).put("reconoce", lista(Huellas.ORDEN.filter { it in h[a.id].orEmpty() }.map { Huellas.NOMBRES.getValue(it) }.distinct())) }))
+    }
+    @PluginMethod fun preferirAuto(c: PluginCall) = fondo(c) { n.base.preferir(c.larga("id")); Nube.pronto() }
+    /** Vender el auto y poner el adaptador en otro: que deje de reconocerlo. */
+    @PluginMethod fun olvidarAuto(c: PluginCall) = fondo(c) { n.base.olvidarHuellas(c.larga("id")!!) }
     @PluginMethod fun guardarAuto(c: PluginCall) = fondo(c) {
         val id = c.larga("id")
         val nuevo = n.base.guardarAuto(id, ContentValues().apply {
             put("nombre", c.texto("nombre") ?: c.texto("modelo") ?: "Mi auto"); put("marca", c.texto("marca")); put("modelo", c.texto("modelo")); put("anio", c.num("anio")?.toInt()); put("combustible", c.texto("combustible"))
             put("tanque", c.num("tanque")?.takeIf { it > 0 }); put("cilindrada", c.num("cilindrada")?.takeIf { it in 0.5..9.0 })
         })
-        nucleo(c) { if (id == null) n.elegirAuto(nuevo) else n.releerAuto() }; Despues
+        nucleo(c) { if (id == null) n.elegirAuto(nuevo) else n.releerAuto(); Nube.pronto() }; Despues
     }
     @PluginMethod fun elegirAuto(c: PluginCall) = nucleo(c) { sinViaje(); n.elegirAuto(c.larga("id")!!) }
-    @PluginMethod fun borrarAuto(c: PluginCall) = nucleo(c) { sinViaje(); n.base.borrarAuto(c.larga("id")!!); n.releerAuto() }
+    @PluginMethod fun borrarAuto(c: PluginCall) = nucleo(c) { sinViaje(); n.base.borrarAuto(c.larga("id")!!); n.releerAuto(); Nube.pronto() }
 
     @PluginMethod fun cargas(c: PluginCall) = fondo(c) {
         val a = n.auto; val cs = a?.let { n.base.cargas(it.id) } ?: emptyList(); val tr = if (a == null) emptyList() else Cargas.tramos(cs) { d, h -> n.base.andado(a.id, d, h) }
@@ -156,6 +165,40 @@ class Puente : Plugin() {
     /** Enfocar un campo sin que la persona lo toque no abre el teclado: hay que pedirlo. */
     @PluginMethod fun teclado(c: PluginCall) { activity.runOnUiThread { bridge.webView.requestFocus(); context.getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(bridge.webView, 0) }; c.resolve() }
     @PluginMethod fun cerrarVentana(c: PluginCall) { c.texto("texto")?.let { t -> activity.runOnUiThread { Toast.makeText(context.applicationContext, t, Toast.LENGTH_SHORT).show() } }; c.resolve(); activity.finish() }
+
+    /* ---------- la cuenta ---------- */
+
+    /** Pide a Google una cuenta de las del celu. Lo que vuelve lo firma Google: el servidor comprueba esa firma. */
+    private fun conGoogle(c: PluginCall, f: (String) -> Any?) = aparte.execute {
+        try {
+            val op = com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption.Builder(Nube.clienteGoogle()).build()
+            androidx.credentials.CredentialManager.create(context).getCredentialAsync(activity, androidx.credentials.GetCredentialRequest.Builder().addCredentialOption(op).build(), null, aparte, object : androidx.credentials.CredentialManagerCallback<androidx.credentials.GetCredentialResponse, androidx.credentials.exceptions.GetCredentialException> {
+                override fun onResult(r: androidx.credentials.GetCredentialResponse) = cuenta(c) { f(com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(r.credential.data).idToken) }
+                override fun onError(e: androidx.credentials.exceptions.GetCredentialException) {
+                    android.util.Log.w("Puente", "Google: ${e.type}", e)
+                    if (e is androidx.credentials.exceptions.GetCredentialCancellationException) c.resolve(js("cancelo" to true)) else c.reject("Google no dejó entrar. Fijate que el celu tenga una cuenta y los servicios de Google al día.")
+                }
+            })
+        } catch (e: Exception) { c.reject((e as? Aviso)?.message ?: "Algo salió mal: ${e.message}") }
+    }
+    /** Si el servidor pide confirmar antes de juntar dos cuentas, se le pasa la pregunta a la pantalla. */
+    private var paraJuntar: String? = null
+    private fun cuenta(c: PluginCall, f: () -> Any?) = c.probar { try { (f() as? JSONObject)?.let { JSObject.fromJSONObject(it) } } catch (e: Nube.Juntar) { js("juntar" to e.message) } }
+    @PluginMethod fun entrar(c: PluginCall) = conGoogle(c) { Nube.entrar(it); Nube.verCuenta() }
+    @PluginMethod fun vincular(c: PluginCall) = conGoogle(c) { paraJuntar = it; Nube.vincular(it, false) }
+    @PluginMethod fun juntar(c: PluginCall) = aparte.execute { cuenta(c) { Nube.vincular(paraJuntar ?: throw Aviso("Probá de nuevo."), true) } }
+    @PluginMethod fun verCuenta(c: PluginCall) = aparte.execute { cuenta(c) { Nube.verCuenta() } }
+    @PluginMethod fun desvincular(c: PluginCall) = aparte.execute { cuenta(c) { Nube.desvincular(c.getString("sub")!!) } }
+    @PluginMethod fun sacarEquipo(c: PluginCall) = aparte.execute { cuenta(c) { Nube.sacarEquipo(c.getString("id")!!) } }
+    @PluginMethod fun compartirDatos(c: PluginCall) = aparte.execute { cuenta(c) { Nube.compartir(c.getBoolean("si")!!) } }
+    @PluginMethod fun sincronizar(c: PluginCall) = aparte.execute { cuenta(c) { Nube.ya(); null } }
+    @PluginMethod fun salir(c: PluginCall) = aparte.execute { cuenta(c) { Nube.salir(); null } }
+    @PluginMethod fun borrarCuenta(c: PluginCall) = aparte.execute { cuenta(c) { Nube.borrarCuenta(); null } }
+    @PluginMethod fun conflictos(c: PluginCall) = fondo(c) {
+        fun uno(u: String) = n.base.readableDatabase.rawQuery("SELECT * FROM viaje WHERE uid=?", arrayOf(u)).lista { it.mapa() }.firstOrNull()?.let { m -> viajeJs(m).put("uid", u).put("equipo", m["equipo"] ?: "Este celu").put("origen", m["origen"] ?: JSONObject.NULL) }
+        js("pares" to lista(Nube.conflictos.mapNotNull { (a, b) -> val x = uno(a); val y = uno(b); if (x == null || y == null) null else lista(listOf(x, y)) }))
+    }
+    @PluginMethod fun resolverConflicto(c: PluginCall) = fondo(c) { Nube.resolver(c.getString("uid")!!); n.h.post { n.recalcularCargas() }; Unit }
 
     /* ---------- ajustes ---------- */
 
@@ -224,6 +267,6 @@ class Puente : Plugin() {
         @Volatile var listo = false
         private val cambios = CopyOnWriteArraySet<() -> Unit>()
         /** Algo guardado cambió por fuera de la pantalla que se ve: la ventana del widget, con la app abierta atrás. */
-        fun avisarCambio() = cambios.forEach { it() }
+        fun avisarCambio() { cambios.forEach { it() }; Nube.pronto() }
     }
 }

@@ -14,3 +14,6 @@ capturas
 # No se publican: la librería no es nuestra, y la foto es de la camioneta.
 android/app/libs/aauto.aar
 recursos/pantalla-rampage.jpg
+servidor/node_modules
+servidor/.env
+servidor/datos

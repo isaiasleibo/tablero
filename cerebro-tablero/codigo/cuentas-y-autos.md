@@ -1,0 +1,23 @@
+# Autos y cuentas
+
+## Qué auto es
+
+- **Huellas** (`Huellas`): el chasis por OBD2, el identificador y el modelo que da Android Auto, y el Bluetooth de la radio del auto. Se guardan resumidas: el chasis no queda escrito en ningún lado.
+- **Con un solo auto nunca se pregunta.** Con varios, si las huellas no alcanzan, el viaje queda con `duda = 2` y a los 45 segundos se pregunta en el auto, en el celu y con un aviso. La respuesta enseña: la próxima vez se reconoce solo.
+- Sin respuesta queda pendiente: no figura en Viajes, no suma km y su nivel de nafta va aparte. **La app nunca supone** (así lo pidió Isaías). El preferido sólo va primero en la lista.
+- El chasis manda: si un viaje estaba anotado en otro auto, se corrige. Dos autos del mismo modelo no se distinguen por el modelo.
+
+## La cuenta
+
+- **Es optativa y viene apagada.** La llave está en las preferencias `cuenta`, aparte de los ajustes, porque esos van enteros en el registro que se comparte.
+- **Qué cambió lo anota la base sola**, con disparadores (`Base.cuatro`): `uid`, `cambiado` y `sucio` en autos, viajes y cargas, y lo borrado en `tacho`. Lo que llega se escribe con `sinc.aplica = 1`, que los calla.
+- No salen los viajes en marcha, los que tienen una pregunta pendiente ni los de los emuladores. El recorrido va aparte, comprimido.
+- El mismo auto cargado en dos celus se junta si comparte una huella, o si tiene el mismo nombre, combustible y tanque. Queda el de menor `uid`, para que los dos celus elijan el mismo.
+- **Graba uno solo** (`Nube.vivo`, `Nucleo.ceder`): con más de un celu, cada uno avisa cada 25 segundos. Si dos avisos seguidos están a menos de 400 metros, es el mismo viaje y se queda el que tiene Android Auto; si no, el del OBD2; si empatan, el primero. El otro guarda lo que grabó antes, suelta el adaptador y pregunta cada minuto si el que grababa sigue. En dos autos distintos siguen los dos.
+- **Conflictos**: dos viajes que se pisan más de un minuto (sin internet, por ejemplo). No cuentan hasta que la persona elige.
+- **Los registros completos** suben sólo con «Compartir mis registros». Se ven en `/admin`.
+
+## El servidor
+
+- `servidor/`, en Node y SQLite. En `tablero.isaiasleibo.site`, puerto 4300, proceso `tablero-server`, datos en `/datos/tablero`.
+- Publicar: `git pull --ff-only` en `/projects/tablero` y `pm2 restart tablero-server`. Si cambió `servidor/package-lock.json`, antes `npm ci` en `servidor/`.

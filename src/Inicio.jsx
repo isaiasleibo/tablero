@@ -50,9 +50,11 @@ function Panel({ f, u, activa }) {
         <div className="crece fila-h" style={{ alignItems: 'baseline' }}><span className={`numero velocidad ${v ? 'graba' : ''} ${vel == null ? 'sin' : ''}`}><Cifras t={num(vel)} /></span><span className="t-medio gris" style={{ marginLeft: 8 }}>km/h</span></div>
         {v && <div className="fin" style={{ paddingBottom: 18 }}><div className="fila-h" style={{ justifyContent: 'flex-end' }}><i className="vivo-punto" /><span className="numero" style={{ fontSize: 22 }}><Cifras t={reloj(f.hora - v.inicio)} /></span></div><span className="numero" style={{ fontSize: 22 }}><Cifras t={num(v.km, 1)} /><small style={{ fontSize: 13 }}>km</small></span></div>}
       </div>}
-    {v?.duda && <Duda titulo="¿Estás viajando en tu auto?" id={v.id}>Lo grabo por las dudas. También podés contestar después.</Duda>}
-    {f.dudas?.map((d) => <Duda key={d.id} titulo="¿Viajaste en tu auto?" id={d.id}>{num(d.km, 1)} km, {fechaHora(d.inicio, d.fin)}</Duda>)}
+    {v?.duda > 0 && <Duda duda={v.duda} id={v.id} autos={f.autos}>Lo grabo igual. También podés contestar después.</Duda>}
+    {f.dudas?.map((d) => <Duda key={d.id} duda={d.duda} id={d.id} autos={f.autos} termino>{num(d.km, 1)} km, {fechaHora(d.inicio, d.fin)}</Duda>)}
     {v?.cierraEn != null && <AvisoCaja><div className="crece"><div className="t-medio">{v.origen === 'OBD' ? 'Motor apagado' : 'Android Auto desconectado'}</div><Explica>{v.origen === 'OBD' ? 'El viaje termina solo si no lo volvés a arrancar.' : 'El viaje termina solo si no lo volvés a conectar.'}</Explica></div><span className="numero" style={{ fontSize: 26, color: 'var(--naranja)', marginLeft: 12 }}>{reloj(v.cierraEn)}</span></AvisoCaja>}
+    {f.nube?.conflictos > 0 && <Pendiente icono="aviso" tono="var(--naranja)" t={f.nube.conflictos === 1 ? 'Dos viajes a la misma hora' : `${f.nube.conflictos} viajes repetidos`} d="Se grabaron en dos celus. Tocá para elegir cuál queda" onClick={() => a.abrir('conflictos')} />}
+    {f.nube?.cedido && <AvisoCaja tono="var(--turquesa)"><div><div className="t-medio">Está grabando otro celu</div><Explica>Este viaje lo guarda el otro, y acá aparece al terminar.</Explica></div></AvisoCaja>}
     {a.faltan.length > 0 && <Pendiente icono="aviso" tono="var(--naranja)" t={a.faltan.length === 1 ? 'Falta un permiso' : `Faltan ${a.faltan.length} permisos`} d={a.faltan.map((x) => x.nombre).join(', ')} onClick={() => a.abrir('permisos')} />}
     {f.recarga && <Pendiente icono="consumo" t={`¿Cargaste unos ${num(f.recarga.litros)} litros?`} d="Tocá para poner cuánto pagaste" onClick={() => a.abrir('carga', { recarga: f.recarga })} />}
     {f.auto?.tanque == null && <Pendiente icono="auto" t="Completá los datos del auto" d="Con la capacidad del tanque se calcula el consumo" onClick={() => a.abrir('auto', { auto: f.auto })} />}
@@ -76,10 +78,11 @@ const Reloj = ({ n, icono, v, u, bajo, tono, onClick }) => { const T = onClick ?
 const Pendiente = ({ icono, tono = 'var(--turquesa)', t, d, onClick }) => <AvisoCaja tono={tono} onClick={onClick}><Icono n={icono} t={25} style={{ color: tono, marginRight: 16 }} /><div><div className="t-medio">{t}</div><Explica>{d}</Explica></div></AvisoCaja>;
 
 const fechaHora = (a, b) => `${dia(a).toLowerCase()} de ${hora(a)} a ${hora(b)}`;
-/** Se grabó por moverse a velocidad de auto: falta que la persona diga si era el suyo. */
-function Duda({ titulo, id, children }) {
-  const a = usarAndar(), dice = (si) => a.hacer(async () => { await tablero.confirmarViaje({ id, si }); a.cambio(); a.avisar(si ? 'Anotado: era tu auto' : 'No se guarda'); });
-  return <div className="duda"><div className="t-medio">{titulo}</div><Explica>{children}</Explica><div className="fila-h g10" style={{ marginTop: 14 }}><Boton onClick={() => dice(true)}>Sí, en mi auto</Boton><Boton tipo="suave" onClick={() => dice(false)}>No</Boton></div></div>;
+/** Un viaje que no se sabe si era en un auto suyo (1), o en cuál (2). Hasta que conteste no cuenta para nada. */
+function Duda({ duda, id, autos = [], termino, children }) {
+  const a = usarAndar(), varios = autos.length > 1, dice = (si, auto) => a.hacer(async () => { await tablero.confirmarViaje({ id, si, auto: auto?.id ?? null }); a.cambio(); a.avisar(si ? `Anotado${auto ? `: ${auto.nombre}` : ''}` : 'No se guarda'); });
+  return <div className="duda"><div className="t-medio">{duda === 2 || varios ? (termino ? '¿En qué auto viajaste?' : '¿En qué auto vas?') : termino ? '¿Viajaste en tu auto?' : '¿Estás viajando en tu auto?'}</div><Explica>{children}</Explica>
+    <div className="respuestas">{varios ? autos.map((x) => <Boton key={x.id} tipo="suave" onClick={() => dice(true, x)}>{x.nombre}</Boton>) : <Boton onClick={() => dice(true)}>Sí, en mi auto</Boton>}{duda === 1 && <Boton tipo="suave" onClick={() => dice(false)}>{varios ? 'En ninguno' : 'No'}</Boton>}</div></div>;
 }
 
 const GRAFICOS = [['vel', 'Velocidad', 0, 60, 'var(--turquesa)'], ['altura', 'Altura', undefined, undefined, 'var(--verde)'], ['pendiente', 'Pendiente', -5, 5, 'var(--naranja)'], ['nivel', 'Combustible', 0, 100, 'var(--violeta)']];

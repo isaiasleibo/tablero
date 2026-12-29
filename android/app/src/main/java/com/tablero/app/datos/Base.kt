@@ -9,7 +9,7 @@ import com.tablero.app.nucleo.Carga
 
 class Auto(
     val id: Long, val nombre: String, val marca: String?, val modelo: String?, val anio: Int?, val vin: String?,
-    val combustible: String?, val tanque: Double?, val cilindrada: Double?,
+    val combustible: String?, val tanque: Double?, val cilindrada: Double?, val preferido: Boolean = false, val uid: String = "",
 )
 
 /** Un renglón del recorrido. Los null son datos que en ese momento no estaban. */
@@ -19,7 +19,7 @@ class Punto(
 )
 
 /** Todo queda acá, en el celu. No hay ninguna copia afuera. */
-class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db", null, 3) {
+class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db", null, 4) {
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true); db.enableWriteAheadLogging() }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -34,22 +34,53 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
         // Lo andado por minuto, se guarde o no como viaje: sin esto, los viajes cortos faltarían en el consumo.
         db.execSQL("CREATE TABLE andado(auto INTEGER REFERENCES auto(id) ON DELETE CASCADE, t INTEGER NOT NULL, km REAL, kmObd REAL, litrosObd REAL)")
         db.execSQL("CREATE INDEX andado_auto ON andado(auto, t)")
+        cuatro(db)
+    }
+
+    /**
+     * La versión 4: con qué se reconoce cada auto, y lo que hace falta para sincronizar. Cada cosa lleva un nombre único
+     * (`uid`) que es el mismo en todos los celus, y `sucio` si cambió desde la última vez. Eso lo mantiene la base sola,
+     * con disparadores: así ningún guardado se puede olvidar. Mientras se aplica lo que llega (`sinc.aplica`), no marcan.
+     */
+    private fun cuatro(db: SQLiteDatabase) {
+        fun x(s: String) = db.execSQL(s)
+        x("CREATE TABLE sinc(aplica INTEGER NOT NULL)"); x("INSERT INTO sinc VALUES(0)")
+        x("CREATE TABLE tacho(tipo TEXT NOT NULL, uid TEXT NOT NULL, cambiado INTEGER NOT NULL, PRIMARY KEY(tipo, uid))")
+        x("CREATE TABLE huella(clave TEXT PRIMARY KEY, auto INTEGER REFERENCES auto(id) ON DELETE CASCADE)")
+        x("ALTER TABLE auto ADD COLUMN preferido INTEGER DEFAULT 0"); x("ALTER TABLE viaje ADD COLUMN huellas TEXT"); x("ALTER TABLE viaje ADD COLUMN equipo TEXT"); x("ALTER TABLE andado ADD COLUMN viaje TEXT")
+        // 0, no hay nada que mandar o traer; 1, faltan mandar los puntos; 2, faltan traer.
+        x("ALTER TABLE viaje ADD COLUMN puntos INTEGER DEFAULT 1"); x("ALTER TABLE viaje ADD COLUMN registro INTEGER DEFAULT 1")
+        val ya = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"
+        for (t in listOf("auto", "viaje", "carga")) {
+            x("ALTER TABLE $t ADD COLUMN uid TEXT"); x("ALTER TABLE $t ADD COLUMN cambiado INTEGER DEFAULT 0"); x("ALTER TABLE $t ADD COLUMN sucio INTEGER DEFAULT 1")
+            x("UPDATE $t SET uid=lower(hex(randomblob(12))), cambiado=$ya"); x("CREATE UNIQUE INDEX ${t}_uid ON $t(uid)")
+            x("CREATE TRIGGER ${t}_nace AFTER INSERT ON $t WHEN NEW.uid IS NULL BEGIN UPDATE $t SET uid=lower(hex(randomblob(12))), cambiado=$ya, sucio=1 WHERE id=NEW.id; END")
+            x("CREATE TRIGGER ${t}_cambia AFTER UPDATE ON $t WHEN NEW.sucio=OLD.sucio AND NEW.cambiado=OLD.cambiado AND (SELECT aplica FROM sinc)=0 BEGIN UPDATE $t SET sucio=1, cambiado=max($ya, OLD.cambiado+1) WHERE id=NEW.id; END")
+            x("CREATE TRIGGER ${t}_muere AFTER DELETE ON $t WHEN OLD.uid IS NOT NULL AND (SELECT aplica FROM sinc)=0 BEGIN INSERT OR REPLACE INTO tacho VALUES('$t', OLD.uid, $ya); END")
+        }
+        x("CREATE TRIGGER huella_nace AFTER INSERT ON huella WHEN NEW.auto IS NOT NULL AND (SELECT aplica FROM sinc)=0 BEGIN UPDATE auto SET sucio=1, cambiado=max($ya, cambiado+1) WHERE id=NEW.auto; END")
     }
     override fun onUpgrade(db: SQLiteDatabase, a: Int, b: Int) {
         // Sin valor: todavía no se buscaron (es de una versión anterior). Vacío: no tuvo.
         if (a < 2) db.execSQL("ALTER TABLE viaje ADD COLUMN paradas TEXT")
         // Con duda: se grabó por moverse, y falta que la persona diga si era su auto. No cuenta para nada hasta entonces.
         if (a < 3) { db.execSQL("ALTER TABLE viaje ADD COLUMN origen TEXT"); db.execSQL("ALTER TABLE viaje ADD COLUMN duda INTEGER DEFAULT 0") }
+        if (a < 4) cuatro(db)
     }
 
     fun autos(): List<Auto> = readableDatabase.rawQuery("SELECT * FROM auto ORDER BY id", null).lista {
-        Auto(it.l("id")!!, it.s("nombre")!!, it.s("marca"), it.s("modelo"), it.l("anio")?.toInt(), it.s("vin"), it.s("combustible"), it.d("tanque"), it.d("cilindrada"))
+        Auto(it.l("id")!!, it.s("nombre")!!, it.s("marca"), it.s("modelo"), it.l("anio")?.toInt(), it.s("vin"), it.s("combustible"), it.d("tanque"), it.d("cilindrada"), it.l("preferido") == 1L, it.s("uid").orEmpty())
     }
     fun guardarAuto(id: Long?, v: ContentValues): Long {
         if (id != null) { writableDatabase.update("auto", v, "id=?", arrayOf("$id")); return id }
         if (!v.containsKey("nombre")) v.put("nombre", "Mi auto")
         return writableDatabase.insertOrThrow("auto", null, v)
     }
+    /** De quién es cada huella. Con null, la comparten dos autos iguales. */
+    fun huellas(): Map<String, Long?> = readableDatabase.rawQuery("SELECT * FROM huella", null).lista { it.s("clave")!! to it.l("auto") }.toMap()
+    fun ponerHuella(clave: String, auto: Long?) = writableDatabase.insertWithOnConflict("huella", null, ContentValues().apply { put("clave", clave); put("auto", auto) }, SQLiteDatabase.CONFLICT_REPLACE)
+    fun olvidarHuellas(auto: Long) { writableDatabase.delete("huella", "auto=?", arrayOf("$auto")); writableDatabase.execSQL("UPDATE auto SET sucio=1, cambiado=cambiado+1 WHERE id=$auto") }
+    fun preferir(id: Long?) = writableDatabase.execSQL("UPDATE auto SET preferido=(id=${id ?: -1}) WHERE preferido<>(id=${id ?: -1})")
     fun borrarAuto(id: Long) = writableDatabase.delete("auto", "id=?", arrayOf("$id"))
 
     fun abrirViaje(auto: Long, inicio: Long, simulado: Boolean): Long =
@@ -63,7 +94,7 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
     fun viajes(auto: Long?): List<Map<String, Any?>> =
         readableDatabase.rawQuery("SELECT * FROM viaje WHERE fin IS NOT NULL AND ifnull(duda,0)=0 ${if (auto != null) "AND auto=$auto" else ""} ORDER BY inicio DESC", null).lista { it.mapa() }
     /** Los terminados que falta confirmar. */
-    fun dudas(): List<Map<String, Any?>> = readableDatabase.rawQuery("SELECT * FROM viaje WHERE fin IS NOT NULL AND duda=1 ORDER BY inicio DESC", null).lista { it.mapa() }
+    fun dudas(): List<Map<String, Any?>> = readableDatabase.rawQuery("SELECT * FROM viaje WHERE fin IS NOT NULL AND duda>0 ORDER BY inicio DESC", null).lista { it.mapa() }
     fun viaje(id: Long) = readableDatabase.rawQuery("SELECT * FROM viaje WHERE id=?", arrayOf("$id")).lista { it.mapa() }.firstOrNull()
 
     fun guardarPuntos(viaje: Long, ps: List<Punto>) = writableDatabase.run {
@@ -115,8 +146,8 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
     }
     fun borrarCarga(id: Long) = writableDatabase.delete("carga", "id=?", arrayOf("$id"))
 
-    fun sumarAndado(auto: Long, t: Long, km: Double, kmObd: Double, litrosObd: Double) {
-        writableDatabase.insert("andado", null, ContentValues().apply { put("auto", auto); put("t", t); put("km", km); put("kmObd", kmObd); put("litrosObd", litrosObd) })
+    fun sumarAndado(auto: Long, t: Long, km: Double, kmObd: Double, litrosObd: Double, viaje: String? = null) {
+        writableDatabase.insert("andado", null, ContentValues().apply { put("auto", auto); put("viaje", viaje); put("t", t); put("km", km); put("kmObd", kmObd); put("litrosObd", litrosObd) })
     }
     /** Km y litros medidos con el OBD2 desde una fecha. */
     fun medido(auto: Long, desde: Long, hasta: Long = Long.MAX_VALUE): Pair<Double, Double> = readableDatabase.rawQuery("SELECT sum(kmObd) a, sum(litrosObd) b FROM andado WHERE auto=? AND t>? AND t<=?", arrayOf("$auto", "$desde", "$hasta")).lista { (it.d("a") ?: 0.0) to (it.d("b") ?: 0.0) }.first()

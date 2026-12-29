@@ -61,12 +61,10 @@ def mover(k, t0):
         a = h[j][1] + (h[j+1][1] - h[j][1]) * min(max((km - h[j][0]) / max(h[j+1][0] - h[j][0], 1e-9), 0), 1); hh = a if hh is None else hh + (a - hh) * .35
         t += paso; o.append([t, la, lo, vel, hh, rumbo(p[i], p[i+1]), km])
     return o
-db = sqlite3.connect(sys.argv[1]); c = db.cursor(); src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../android/app/src/main/java/com/tablero/app/datos/Base.kt')).read()
+db = sqlite3.connect(sys.argv[1]); c = db.cursor(); src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../android/app/src/test/resources/base-2.8.3.sql')).read()
 import re
-for s in re.findall(r'execSQL\("""(.*?)"""\)|execSQL\("(CREATE .*?)"\)', src, re.S): c.execute(s[0] or s[1])
-c.execute('CREATE TABLE android_metadata(locale TEXT)'); c.execute("INSERT INTO android_metadata VALUES('es_AR')"); c.execute('PRAGMA user_version=' + re.search(r'"tablero.db", null, (\d+)', src)[1])
-# Con --vieja sale como la dejaba la 2.8.3: sirve para probar que se actualiza sin perder nada.
-if '--vieja' in sys.argv: [c.execute('ALTER TABLE viaje DROP COLUMN ' + x) for x in ('paradas', 'origen', 'duda')]; c.execute('PRAGMA user_version=1')
+for s in src.split(';'): c.execute(s)
+c.execute('CREATE TABLE android_metadata(locale TEXT)'); c.execute("INSERT INTO android_metadata VALUES('es_AR')"); c.execute('PRAGMA user_version=1')  # como la dejaba la 2.8.3: al abrirla, la app la actualiza
 c.execute("INSERT INTO auto(id,nombre,marca,modelo,anio,combustible,tanque,cilindrada) VALUES(1,'Ram Rampage Rebel','Ram','Rampage Rebel',2024,'nafta',55,2.0)")
 hoy = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0); tanque = 41.0; odo = 15210.0; gastado = 0.0; ncar = 0; ntot = 0; kmt = 0
 for dias, vs in sorted(D, reverse=True):

@@ -90,10 +90,11 @@ object Registro {
     private fun bajar() = listOf(obd, datos, eventos).forEach { runCatching { it?.flush() } }
 
     /** Un ZIP con todo. Sirve también para el viaje que se está grabando. */
-    @Synchronized fun comprimir(c: Context, v: Long, base: Base): File {
+    fun tiene(v: Long) = carpeta(v).isDirectory
+    @Synchronized fun comprimir(c: Context, v: Long, base: Base, donde: String = "exportados"): File {
         bajar()
         val m = base.viaje(v) ?: error("Ese viaje ya no está")
-        val dir = File(c.cacheDir, "exportados").apply { deleteRecursively(); mkdirs() }
+        val dir = File(c.cacheDir, donde).apply { deleteRecursively(); mkdirs() }
         val sale = File(dir, "tablero_viaje_${SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date(m["inicio"] as Long))}.zip")
         ZipOutputStream(BufferedOutputStream(FileOutputStream(sale))).use { z ->
             fun poner(n: String, t: ByteArray) { z.putNextEntry(ZipEntry(n)); z.write(t); z.closeEntry() }

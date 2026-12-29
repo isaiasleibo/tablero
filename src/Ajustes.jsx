@@ -28,7 +28,8 @@ export function LosAjustes({ f }) {
     </Lista>
     <Lista titulo="Cargas de nafta"><FilaLlave nombre="Avisar cuando cargo" detalle="Si el auto comparte el nivel del tanque" icono="campana" si={aj.avisarCarga} onCambio={(x) => a.ajustar('avisarCarga', x)} /><Fila nombre="Widget para anotar cargas" detalle="En la pantalla de inicio del celu" icono="widget" onClick={() => a.hacer(() => tablero.ponerWidget())} /></Lista>
     <Lista titulo="Android Auto" pie="Si Tablero no aparece en el auto, apagala: vuelve la de siempre, que tarda más en responder pero anda en todos y lee la velocidad que comparte el auto. Después de cambiarla, volvé a conectar el celu."><FilaLlave nombre="Interfaz táctil" detalle="Responde al instante" icono="auto" si={aj.tactil} onCambio={(x) => a.ajustar('tactil', x)} /></Lista>
-    <Lista titulo="App" pie="Todo se guarda sólo en este celu. Mapas de OpenFreeMap, con datos de OpenStreetMap.">
+    <Lista titulo="Cuenta"><Fila nombre={f.nube.hay ? f.nube.mail ?? 'Tu cuenta' : 'Tus viajes en varios celus'} detalle={f.nube.hay ? f.nube.error ?? 'Sincronizada' : 'Entrando con Google. Es optativo'} icono="nube" tono={f.nube.error ? 'var(--naranja)' : undefined} onClick={() => a.abrir('cuenta')} /></Lista>
+    <Lista titulo="App" pie={`${f.nube.hay ? '' : 'Todo se guarda sólo en este celu. '}Mapas de OpenFreeMap, con datos de OpenStreetMap.`}>
       <Fila nombre="Permisos" detalle={faltan.length ? `Faltan ${faltan.length}: ${faltan.map((x) => x.nombre).join(', ')}` : 'Todos dados'} icono="escudo" tono={faltan.length ? 'var(--naranja)' : 'var(--verde)'} onClick={() => a.abrir('permisos')} />
       <Fila nombre="Tema" detalle={TEMAS.find((x) => x[0] === aj.tema)?.[1]} icono="tema" onClick={() => pon('tema')} />
       <Fila nombre="Corregir la altura" detalle={f.correccion ? `Con una corrección de ${num(f.correccion)} m` : 'Si sabés la altura real de donde estás'} icono="altimetro" onClick={() => a.abrir('altura')} />
@@ -55,12 +56,21 @@ export function FormAuto({ auto: x, f, boton = 'Guardar', alGuardar }) {
 }
 export function LosAutos({ f }) {
   const a = usarAndar(), l = usarPedido(async () => (await tablero.autos()).autos, [a.cambios, f.auto?.id], []) ?? [];
-  return <Pagina titulo="Autos">{l.length > 0 && <Lista pie="Si el auto se identifica por Android Auto, se elige solo.">{l.map((x) => <Fila key={x.id} nombre={x.nombre} detalle={describir(x)} icono="auto" valor={x.id === f.auto?.id ? 'En uso' : null} colorValor="var(--turquesa)" onClick={() => a.abrir('auto', { auto: x })} />)}</Lista>}<Boton tipo="suave" icono="mas" onClick={() => a.abrir('auto', {})}>Agregar otro auto</Boton></Pagina>;
+  return <Pagina titulo="Autos">{l.length > 0 && <Lista pie={l.length > 1 ? 'Cada viaje se anota en el auto que corresponde: se reconocen solos, y si hay dudas te pregunto. El preferido aparece primero.' : null}>{l.map((x) => <Fila key={x.id} nombre={x.nombre} detalle={describir(x)} icono="auto" valor={x.id === f.auto?.id ? 'En uso' : x.preferido ? 'Preferido' : null} colorValor="var(--turquesa)" onClick={() => a.abrir('auto', { auto: x })} />)}</Lista>}<Boton tipo="suave" icono="mas" onClick={() => a.abrir('auto', {})}>Agregar otro auto</Boton></Pagina>;
 }
 export function UnAuto({ auto: x, f }) {
   const a = usarAndar(), [borrar, pon] = useState(false);
-  return <><Pagina titulo={x?.nombre ?? 'Tu auto'} acciones={x && <Redonda icono="borrar" d="Borrar auto" onClick={() => pon(true)} />}><FormAuto auto={x} f={f} alGuardar={() => { a.volver(); a.avisar('Auto guardado'); }} />{x && x.id !== f.auto?.id && <Boton tipo="suave" onClick={() => a.hacer(async () => { await tablero.elegirAuto({ id: x.id }); a.cambio(); a.volver(); })}>Usar este auto</Boton>}</Pagina>
+  return <><Pagina titulo={x?.nombre ?? 'Tu auto'} acciones={x && <Redonda icono="borrar" d="Borrar auto" onClick={() => pon(true)} />}><FormAuto auto={x} f={f} alGuardar={() => { a.volver(); a.avisar('Auto guardado'); }} />{x && <SuReconocer id={x.id} />}{x && x.id !== f.auto?.id && <Boton tipo="suave" onClick={() => a.hacer(async () => { await tablero.elegirAuto({ id: x.id }); a.cambio(); a.volver(); })}>Usar este auto</Boton>}</Pagina>
     {borrar && <Pregunta titulo={`¿Borrar ${x.nombre}?`} texto="También se borran sus viajes y sus cargas." si="Borrar" alNo={() => pon(false)} alSi={() => a.hacer(async () => { await tablero.borrarAuto({ id: x.id }); a.cambio(); a.volver(); })} />}</>;
+}
+
+/** Por qué se lo reconoce, y si es el preferido. Con un solo auto no hace falta. */
+function SuReconocer({ id }) {
+  const a = usarAndar(), l = usarPedido(async () => (await tablero.autos()).autos, [a.cambios], []) ?? [], x = l.find((y) => y.id === id); if (!x || l.length < 2) return null;
+  return <Lista pie={x.reconoce?.length ? null : 'La primera vez que vayas en este auto te pregunto cuál es, y después lo reconozco.'}>
+    <FilaLlave nombre="Auto preferido" detalle="El primero cuando te pregunto" icono="auto" si={!!x.preferido} onCambio={(si) => a.hacer(async () => { await tablero.preferirAuto({ id: si ? id : null }); a.cambio(); })} />
+    {x.reconoce?.length > 0 && <Fila nombre="Se reconoce solo" detalle={`Por ${x.reconoce.join(' y ')}`} icono="tilde" valor="Olvidar" onClick={() => a.hacer(async () => { await tablero.olvidarAuto({ id }); a.cambio(); a.avisar('La próxima vez te pregunto'); })} flecha={false} />}
+  </Lista>;
 }
 
 export function LosPermisos() {

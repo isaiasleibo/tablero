@@ -1,0 +1,247 @@
+package com.tablero.app.nucleo
+
+import android.content.ContentValues
+import android.content.Context
+import android.os.Build
+import android.os.SystemClock
+import com.tablero.app.celu.Aviso
+import com.tablero.app.datos.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+
+/**
+ * La cuenta y la sincronización entre celus. Es optativa: sin entrar con Google, acá no pasa nada y nada sale del celu.
+ * Va en un hilo propio; si no hay internet, lo que falte sale la próxima vez.
+ */
+object Nube {
+    @Volatile var servidor = "https://tablero.isaiasleibo.site"
+    private lateinit var ctx: Context
+    // Aparte de los ajustes, que van enteros en el registro que se comparte: la llave no puede ir ahí.
+    private val p by lazy { ctx.getSharedPreferences("cuenta", Context.MODE_PRIVATE) }
+    private val hilo = Executors.newSingleThreadExecutor(); private val latidos = Executors.newSingleThreadExecutor()
+    private val base get() = Nucleo.base
+
+    val hay get() = ::ctx.isInitialized && p.contains("llave")
+    val equipos get() = p.getInt("equipos", 1)
+    @Volatile var ultima = 0L; private set
+    @Volatile var error: String? = null; private set
+    @Volatile var ocupada = false; private set
+    /** Los viajes que se pisan con otro de la cuenta, de a pares: falta que la persona elija. */
+    @Volatile var conflictos: List<Pair<String, String>> = emptyList(); private set
+
+    fun iniciar(c: Context) { ctx = c.applicationContext; conflictos = leerPares(p.getString("conflictos", "")); ultima = p.getLong("ultima", 0) }
+    private fun leerPares(s: String?) = s.orEmpty().split(' ').mapNotNull { x -> x.split('-').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+
+    /* ---------- hablar con el servidor ---------- */
+
+    private class Respuesta(val codigo: Int, val cuerpo: ByteArray) { val json get() = JSONObject(String(cuerpo).ifEmpty { "{}" }) }
+    /** El servidor pidió confirmar antes de juntar dos cuentas. */
+    class Juntar(m: String) : Exception(m)
+    private fun pedir(m: String, ruta: String, cuerpo: ByteArray? = null, conLlave: Boolean = true, comprimido: Boolean = false): Respuesta {
+        val c = URL(servidor + ruta).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = m; c.connectTimeout = 10_000; c.readTimeout = 30_000
+            if (conLlave) c.setRequestProperty("Authorization", "Bearer ${p.getString("llave", "")}")
+            if (cuerpo != null) { c.doOutput = true; if (comprimido) c.setRequestProperty("Content-Encoding", "gzip"); c.setFixedLengthStreamingMode(cuerpo.size); c.outputStream.use { it.write(cuerpo) } }
+            val n = try { c.responseCode } catch (e: java.io.IOException) { throw Aviso("No hay conexión con el servidor.") }
+            val b = (if (n < 400) c.inputStream else c.errorStream)?.use { it.readBytes() } ?: ByteArray(0)
+            if (n < 400) return Respuesta(n, b)
+            val j = runCatching { JSONObject(String(b)) }.getOrNull()
+            // La llave no vale más: sacaron este celu desde otro, o borraron la cuenta.
+            if (n == 401 && conLlave) { olvidar(); throw Aviso(j?.optString("error") ?: "Hay que volver a entrar con Google.") }
+            if (j?.optBoolean("juntar") == true) throw Juntar(j.getString("error"))
+            throw if (n == 404) NoEsta() else Aviso(j?.optString("error")?.ifEmpty { null } ?: "El servidor contestó $n.")
+        } catch (e: java.io.IOException) { throw Aviso("No hay conexión con el servidor.") } finally { c.disconnect() }
+    }
+    private class NoEsta : Exception()
+    private fun json(ruta: String, d: JSONObject = JSONObject(), conLlave: Boolean = true) = pedir("POST", ruta, d.toString().toByteArray(), conLlave).json
+    private fun gz(b: ByteArray) = ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(b) } }.toByteArray()
+
+    /* ---------- la cuenta ---------- */
+
+    fun clienteGoogle(): String = pedir("GET", "/api/hola", conLlave = false).json.let { if (it.isNull("google")) throw Aviso("Las cuentas todavía no están habilitadas en el servidor.") else it.getString("google") }
+    private fun miNombre() = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
+    fun entrar(token: String) {
+        val r = json("/api/entrar", JSONObject().put("token", token).put("equipo", JSONObject().put("nombre", miNombre()).put("version", version())), false)
+        p.edit().clear().putString("llave", r.getString("llave")).putString("equipo", r.getString("equipo")).commit()
+        // Lo de este celu sube entero: puede venir de otra cuenta, o de antes de tener una.
+        callado { d -> for (t in listOf("auto", "viaje", "carga")) d.execSQL("UPDATE $t SET sucio=1"); d.execSQL("UPDATE viaje SET puntos=1 WHERE puntos=0"); d.execSQL("UPDATE viaje SET registro=1") }
+        sincronizar()
+    }
+    private fun version() = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
+    fun verCuenta(): JSONObject = pedir("GET", "/api/cuenta").json.also(::anotar)
+    private fun anotar(j: JSONObject) = p.edit().putBoolean("comparte", j.getBoolean("comparte")).putInt("equipos", j.getJSONArray("equipos").length()).putString("mail", j.getJSONArray("googles").optJSONObject(0)?.optString("email")).apply()
+    fun vincular(token: String, juntar: Boolean): JSONObject = json("/api/vincular", JSONObject().put("token", token).put("juntar", juntar)).also { anotar(it); sincronizar() }
+    fun desvincular(sub: String): JSONObject = json("/api/desvincular", JSONObject().put("sub", sub)).also(::anotar)
+    fun sacarEquipo(id: String): JSONObject { json("/api/equipo/sacar", JSONObject().put("id", id)); return verCuenta() }
+    fun compartir(si: Boolean): JSONObject = json("/api/compartir", JSONObject().put("si", si)).also { anotar(it); if (si) { callado { d -> d.execSQL("UPDATE viaje SET registro=1") }; sincronizar() } }
+    /** Los viajes quedan en el celu. */
+    fun salir() { runCatching { p.getString("equipo", null)?.let { json("/api/equipo/sacar", JSONObject().put("id", it)) } }; olvidar() }
+    fun borrarCuenta() { json("/api/borrar"); olvidar() }
+    private fun olvidar() { p.edit().clear().commit(); conflictos = emptyList(); error = null; ultima = 0 }
+    val mail get() = p.getString("mail", null)
+    val comparte get() = p.getBoolean("comparte", false)
+
+    /* ---------- sincronizar ---------- */
+
+    private var tPedida = 0L
+    /** Cambió algo: en unos segundos sale, junto con lo que siga cambiando. */
+    fun pronto() { if (hay) Nucleo.h.apply { removeCallbacks(luego); postDelayed(luego, 4000) } }
+    private val luego = Runnable { sincronizar() }
+    /** Al abrir la app o cuando suena la alarma: no más de una vez cada tanto. */
+    fun cadaTanto(ms: Long) { if (hay && SystemClock.elapsedRealtime() - tPedida > ms) sincronizar() }
+    fun sincronizar() {
+        if (!hay) return; tPedida = SystemClock.elapsedRealtime()
+        hilo.execute { runCatching(::ya).onFailure { android.util.Log.i("Nube", "No se pudo sincronizar", it) } }
+    }
+    /** En el hilo de quien llama, y si falla dice por qué. */
+    @Synchronized fun ya() {
+        if (!hay) return; ocupada = true
+        try { cambios(); archivos(); error = null; ultima = System.currentTimeMillis(); p.edit().putLong("ultima", ultima).apply() }
+        catch (e: Exception) { error = (e as? Aviso)?.message ?: "Algo salió mal: ${e.message}"; throw e } finally { ocupada = false }
+    }
+
+    /** Escribe sin que la base lo tome como un cambio de este celu. */
+    private fun callado(f: (android.database.sqlite.SQLiteDatabase) -> Unit) = base.writableDatabase.run {
+        beginTransaction(); try { execSQL("UPDATE sinc SET aplica=1"); f(this); execSQL("UPDATE sinc SET aplica=0"); setTransactionSuccessful() } finally { endTransaction() }
+    }
+    private fun filas(s: String, vararg a: String) = base.readableDatabase.rawQuery(s, a).lista { it.mapa() }
+
+    private val AUTO = listOf("nombre", "marca", "modelo", "anio", "combustible", "tanque", "cilindrada", "preferido")
+    private val VIAJE = listOf("inicio", "fin", "km", "segMov", "velMax", "litros", "litrosObd", "kmObd", "medido", "fuente", "precio", "altMin", "altMax", "subida", "bajada", "paradas", "origen", "huellas", "equipo")
+    private val CARGA = listOf("t", "litros", "precio", "lleno", "odometro", "antes", "despues")
+    private fun datos(m: Map<String, Any?>, l: List<String>) = JSONObject().apply { for (k in l) m[k]?.let { put(k, it) } }
+
+    private fun mios(): JSONArray {
+        val r = JSONArray(); val autos = filas("SELECT id, uid FROM auto").associate { it["id"] to it["uid"] as String }; val h = base.huellas().entries.groupBy({ it.value }) { it.key }
+        fun poner(t: String, m: Map<String, Any?>, d: JSONObject) { r.put(JSONObject().put("tipo", t).put("uid", m["uid"]).put("cambiado", m["cambiado"]).put("datos", d)) }
+        for (m in filas("SELECT * FROM tacho LIMIT 200")) r.put(JSONObject().put("tipo", m["tipo"]).put("uid", m["uid"]).put("cambiado", m["cambiado"]).put("borrado", true))
+        for (m in filas("SELECT * FROM auto WHERE sucio=1")) poner("auto", m, datos(m, AUTO).put("huellas", JSONArray(h[m["id"]].orEmpty())))
+        // Un viaje en marcha o con una pregunta pendiente todavía no es de nadie. Los de los emuladores, nunca.
+        for (m in filas("SELECT * FROM viaje WHERE sucio=1 AND fin IS NOT NULL AND ifnull(duda,0)=0 AND ifnull(simulado,0)=0 ORDER BY id LIMIT 200")) autos[m["auto"]]?.let { u -> poner("viaje", m, datos(m, VIAJE).put("auto", u).apply { if (!has("equipo")) put("equipo", miNombre()) }) }
+        for (m in filas("SELECT * FROM carga WHERE sucio=1 LIMIT 200")) autos[m["auto"]]?.let { u -> poner("carga", m, datos(m, CARGA).put("auto", u)) }
+        return r
+    }
+
+    private fun cambios() {
+        var rev = p.getLong("rev", 0); var cuenta = p.getString("cuenta", null); val llegan = ArrayList<JSONObject>(); var vuelta = 0
+        while (vuelta++ < 200) {
+            val van = mios(); val r = pedir("POST", "/api/sincronizar", gz(JSONObject().put("desde", rev).put("cuenta", cuenta).put("cambios", van).toString().toByteArray()), comprimido = true).json
+            // Sólo lo que no se volvió a tocar mientras viajaba.
+            callado { d -> for (i in 0 until van.length()) van.getJSONObject(i).let { x -> val a = arrayOf<Any>(x.getString("uid"), x.getLong("cambiado")); if (x.optBoolean("borrado")) d.execSQL("DELETE FROM tacho WHERE uid=? AND cambiado=?", a) else d.execSQL("UPDATE ${x.getString("tipo")} SET sucio=0 WHERE uid=? AND cambiado=?", a) } }
+            r.getJSONArray("cambios").let { l -> for (i in 0 until l.length()) llegan += l.getJSONObject(i) }
+            rev = r.getLong("rev"); cuenta = r.getString("cuenta")
+            p.edit().putInt("equipos", r.getInt("equipos")).putBoolean("comparte", r.getBoolean("comparte")).apply()
+            conflictos = r.getJSONArray("conflictos").let { l -> List(l.length()) { l.getJSONArray(it).run { getString(0) to getString(1) } } }
+            if (!r.getBoolean("sigue") && mios().length() == 0) break
+        }
+        // Los autos primero: un viaje puede llegar antes que su auto, si al auto lo editaron después.
+        val hubo = aplicar(llegan.sortedBy { listOf("auto", "viaje", "carga").indexOf(it.getString("tipo")) })
+        // Recién ahora: si se cortaba en el medio, la próxima vez llegan de nuevo.
+        p.edit().putLong("rev", rev).putString("cuenta", cuenta).putString("conflictos", conflictos.joinToString(" ") { "${it.first}-${it.second}" }).apply()
+        val une = unirAutos(); if (une) pronto()
+        if (hubo || une) Nucleo.h.post { Nucleo.releerAuto(); com.tablero.app.celu.Puente.avisarCambio() }
+    }
+
+    private fun aplicar(l: List<JSONObject>): Boolean {
+        if (l.isEmpty()) return false; var hubo = false
+        callado { d ->
+            fun auto(u: String?) = d.rawQuery("SELECT id FROM auto WHERE uid=?", arrayOf(u ?: "")).lista { it.getLong(0) }.firstOrNull()
+            for (o in l) {
+                val t = o.getString("tipo"); val u = o.getString("uid"); val cambiado = o.getLong("cambiado")
+                val ya = d.rawQuery("SELECT * FROM $t WHERE uid=?", arrayOf(u)).lista { it.mapa() }.firstOrNull()
+                if (o.getBoolean("borrado")) {
+                    if (ya != null) { d.delete(t, "uid=?", arrayOf(u)); if (t == "viaje") { d.delete("andado", "viaje=?", arrayOf(u)); Registro.borrar(ya["id"] as Long) }; hubo = true }
+                    continue
+                }
+                // Lo que se acaba de cambiar acá, o es lo mismo que volvió.
+                if (ya != null && (ya["cambiado"] as Long) >= cambiado) continue
+                val x = o.getJSONObject("datos"); val v = ContentValues().apply { put("uid", u); put("cambiado", cambiado); put("sucio", 0) }
+                for (k in when (t) { "auto" -> AUTO; "viaje" -> VIAJE; else -> CARGA }) when (val z = x.opt(k)) { null, JSONObject.NULL -> v.putNull(k); is Int -> v.put(k, z); is Long -> v.put(k, z); is Number -> v.put(k, z.toDouble()); else -> v.put(k, z.toString()) }
+                if (t == "auto") { if (v.getAsString("nombre") == null) v.put("nombre", "Mi auto") } else v.put("auto", auto(x.optString("auto")) ?: continue)
+                hubo = true
+                if (ya != null) d.update(t, v, "uid=?", arrayOf(u))
+                else {
+                    if (t == "viaje") { v.put("puntos", 2); v.put("registro", 0); v.put("duda", 0)
+                        // Sus km cuentan para el consumo entre cargas, igual que los de acá.
+                        d.insert("andado", null, ContentValues().apply { put("auto", v.getAsLong("auto")); put("t", v.getAsLong("fin")); put("km", v.getAsDouble("km") ?: 0.0); put("kmObd", v.getAsDouble("kmObd") ?: 0.0); put("litrosObd", v.getAsDouble("litrosObd") ?: 0.0); put("viaje", u) }) }
+                    d.insertOrThrow(t, null, v)
+                }
+                if (t == "auto") x.optJSONArray("huellas")?.let { h -> val id = auto(u)!!; for (i in 0 until h.length()) h.getString(i).let { k ->
+                    val de = d.rawQuery("SELECT auto FROM huella WHERE clave=?", arrayOf(k)).lista { it.l("auto") }
+                    // Si ya era de otro auto de acá, es el mismo auto cargado en los dos celus: se juntan en [unirAutos].
+                    if (de.isEmpty()) d.execSQL("INSERT INTO huella VALUES(?, ?)", arrayOf<Any>(k, id)) else if (de[0] != null && de[0] != id && Huellas.tipo(k) != Huellas.MODELO) iguales += setOf(de[0]!!, id)
+                } }
+            }
+        }
+        return hubo
+    }
+    private val iguales = HashSet<Set<Long>>()
+
+    /** El mismo auto cargado en dos celus quedaría repetido: se juntan si comparten una huella, o si se llaman igual y nada dice lo contrario. Queda el de menor `uid`, así los dos celus eligen el mismo. */
+    private fun unirAutos(): Boolean {
+        var hubo = false
+        while (true) {
+            val l = base.autos(); val h = base.huellas(); fun chasis(a: Auto) = h.filter { it.value == a.id && Huellas.tipo(it.key) == Huellas.CHASIS }.keys
+            fun mismos(a: Auto, b: Auto) = setOf(a.id, b.id) in iguales || a.nombre.trim().equals(b.nombre.trim(), true) && a.combustible == b.combustible && (a.tanque == b.tanque || a.tanque == null || b.tanque == null) && (chasis(a).isEmpty() || chasis(b).isEmpty() || chasis(a).any { it in chasis(b) })
+            val (a, b) = l.flatMapIndexed { i, x -> l.drop(i + 1).map { x to it } }.firstOrNull { (x, y) -> mismos(x, y) } ?: break
+            val (queda, va) = if (a.uid < b.uid) a to b else b to a
+            base.writableDatabase.run { beginTransaction(); try {
+                for (t in listOf("viaje", "carga", "andado", "huella")) execSQL("UPDATE $t SET auto=${queda.id} WHERE auto=${va.id}")
+                val v = ContentValues(); if (queda.tanque == null) v.put("tanque", va.tanque); if (queda.cilindrada == null) v.put("cilindrada", va.cilindrada); if (queda.marca == null) v.put("marca", va.marca); if (queda.modelo == null) v.put("modelo", va.modelo); if (queda.anio == null) v.put("anio", va.anio); if (va.preferido) v.put("preferido", 1); v.put("nombre", queda.nombre)
+                update("auto", v, "id=?", arrayOf("${queda.id}")); delete("auto", "id=?", arrayOf("${va.id}")); setTransactionSuccessful() } finally { endTransaction() } }
+            Nucleo.seUnieron(va.id, queda.id); hubo = true
+        }
+        iguales.clear(); return hubo
+    }
+
+    /** Los recorridos, aparte porque pesan; y el registro completo, sólo si la persona aceptó compartirlo. */
+    private fun archivos() {
+        for (m in filas("SELECT id, uid, puntos FROM viaje WHERE fin IS NOT NULL AND sucio=0 AND puntos>0 ORDER BY id DESC LIMIT 300")) {
+            val id = m["id"] as Long; val u = m["uid"] as String
+            try {
+                if (m["puntos"] == 1L) pedir("PUT", "/api/viaje/$u/puntos", gz(base.puntos(id).joinToString("\n") { x -> listOf(x.t, x.lat, x.lon, x.vel, x.altura, x.nivel, x.rumbo, x.pendiente).joinToString(",") { it?.toString().orEmpty() } }.toByteArray()))
+                else {
+                    val ps = GZIPInputStream(pedir("GET", "/api/viaje/$u/puntos").cuerpo.inputStream()).bufferedReader().readLines().mapNotNull { l -> l.split(',').takeIf { it.size == 8 }?.let { x -> val n = { i: Int -> x[i].toDoubleOrNull() }; Punto(x[0].toLong(), n(1), n(2), n(3), n(4), n(5), n(6), n(7)) } }
+                    base.writableDatabase.delete("punto", "viaje=?", arrayOf("$id")); base.guardarPuntos(id, ps); com.tablero.app.celu.Puente.avisarCambio()
+                }
+                callado { it.execSQL("UPDATE viaje SET puntos=0 WHERE id=$id") }
+            } catch (e: NoEsta) { /* el otro celu todavía no lo subió, o ya se borró */ }
+        }
+        if (comparte) for (m in filas("SELECT id, uid FROM viaje WHERE fin IS NOT NULL AND sucio=0 AND registro=1 ORDER BY id DESC LIMIT 40")) {
+            val id = m["id"] as Long
+            try { if (Registro.tiene(id)) { val f = Registro.comprimir(ctx, id, base, "para-subir"); pedir("PUT", "/api/viaje/${m["uid"]}/registro", f.readBytes()); f.delete() }; callado { it.execSQL("UPDATE viaje SET registro=0 WHERE id=$id") } } catch (e: NoEsta) {}
+        }
+    }
+
+    /** Dos viajes a la vez: queda [uid], y el otro se borra en todos los celus. */
+    fun resolver(uid: String) {
+        for ((a, b) in conflictos.filter { it.first == uid || it.second == uid }) {
+            val va = if (a == uid) b else a; val m = filas("SELECT * FROM viaje WHERE uid=?", va).firstOrNull() ?: continue
+            // Los km se anotaron por minuto acá, y enteros si vino de otro celu: se sacan los dos.
+            base.writableDatabase.execSQL("DELETE FROM andado WHERE viaje=? OR (viaje IS NULL AND auto=? AND t>? AND t<=?)", arrayOf<Any?>(va, m["auto"], m["inicio"], (m["fin"] as Long) + 60_000))
+            base.borrarViaje(m["id"] as Long); Registro.borrar(m["id"] as Long)
+        }
+        conflictos = conflictos.filter { it.first != uid && it.second != uid }; sincronizar()
+    }
+
+    /* ---------- que grabe uno solo ---------- */
+
+    /** Avisa que se está grabando y, si otro celu de la cuenta tiene que quedarse con el viaje, lo dice. Sin [v], pregunta si el otro sigue. */
+    fun vivo(v: Viaje?, la: Double?, lo: Double?, dice: (manda: Boolean, otro: String?, desde: Long) -> Unit) {
+        if (!hay) return
+        latidos.execute {
+            runCatching {
+                val r = json("/api/vivo", JSONObject().apply { if (v != null) { put("viaje", "${v.id}"); put("desde", v.inicio); put("origen", (if (Nucleo.conectado) Origen.AUTO else if (Nucleo.motor) Origen.OBD else v.origen).name) }; put("lat", la); put("lon", lo) })
+                dice(r.getBoolean("manda"), r.optString("otro").ifEmpty { null }, r.optLong("desde"))
+            }
+        }
+    }
+    fun dejo() { if (hay && equipos > 1) latidos.execute { runCatching { json("/api/vivo", JSONObject().put("fin", true)) } } }
+}

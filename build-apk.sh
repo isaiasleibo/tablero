@@ -6,7 +6,8 @@ cd "$(dirname "$0")"
 : "${ANDROID_HOME:=$HOME/Android/Sdk}"; export ANDROID_HOME
 printf 'sdk.dir=%s\n' "$ANDROID_HOME" > android/local.properties
 [ -d node_modules ] || npm ci
-npm test --silent > /dev/null; npm run build --silent > /dev/null; npx cap sync android > /dev/null
+[ -d servidor/node_modules ] || (cd servidor && npm ci)
+npm test --silent > /dev/null; (cd servidor && npm test --silent > /dev/null); npm run build --silent > /dev/null; npx cap sync android > /dev/null
 # Las pantallas y la app, a la vez.
 node pruebas/pantallas.mjs & P=$!
 (cd android && ./gradlew --console=plain -q testDebugUnitTest assembleRelease)

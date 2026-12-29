@@ -30,7 +30,7 @@ class Olfato(private val ctx: Context, private val h: Handler, private val huele
             @Suppress("DEPRECATION") val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
             // Sólo un auto: unos auriculares o un reloj se conectan a cada rato.
             val clase = runCatching { d?.bluetoothClass?.deviceClass }.getOrNull()
-            if (clase == BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO || clase == BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE) h.post { huele("Bluetooth del auto") }
+            if (clase == BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO || clase == BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE) { Nucleo.ver(Huellas.BLUETOOTH, d?.address); h.post { huele("Bluetooth del auto") } }
         }
     }
     /** Las ubicaciones que piden otras apps, como la de mapas: escucharlas no gasta nada. */

@@ -35,6 +35,7 @@ class Ajustes(ctx: Context) {
     var autoActivo get() = p.getLong("autoActivo", 0); set(v) = p.edit { putLong("autoActivo", v) }
     var correccionAltura get() = p.getFloat("correccionAltura", 0f).toDouble(); set(v) = p.edit { putFloat("correccionAltura", v.toFloat()) }
 
+    fun olvidarNivel(auto: String) = p.edit { for (k in listOf("nivel", "antes", "tanque", "tope")) remove("$k/$auto") }
     fun tanque(auto: String) = Tanque(p.getString("tanque/$auto", null)?.toDoubleOrNull(), p.getString("tope/$auto", null)?.toDoubleOrNull() ?: 100.0)
     fun guardarTope(auto: String, v: Double) = p.edit { putString("tope/$auto", "$v") }
     fun guardarTanque(auto: String, v: Double?) = p.edit { putString("tanque/$auto", v?.toString()) }

@@ -293,6 +293,19 @@ class Dibujo(private val ctx: Context) {
         if (toca) toques = l
     }
 
+    /** Elegir una entre pocas, con botones enormes, uno abajo del otro; el último, para dejarlo para después. */
+    fun elegir(canvas: Canvas, w: Int, a: Int, oscuro: Boolean, dpi: Int, titulo: String, detalle: String, l: List<Pair<String, String>>, apretado: String?, f: Float = 1f, toca: Boolean = true) {
+        k = canvas; c = Paleta(oscuro); u = min(dpi / 240f, min(w / 1000f, a / (330f + 118f * l.size))); val q = suave(f); k.drawColor((0xB0 * q).toInt() shl 24)
+        val n = if (q < 1f) k.saveLayerAlpha(null, (255 * q).toInt()).also { k.scale(0.9f + 0.1f * q, 0.9f + 0.1f * q, w / 2f, a / 2f) } else -1
+        val an = min(w - 60 * u, 860 * u); val al = (210 + 118 * l.size) * u; val r = RectF((w - an) / 2, (a - al) / 2, (w + an) / 2, (a + al) / 2); caja(r, c.tarjeta, 40f)
+        letra(c.texto, 58f, 700, Paint.Align.CENTER); texto(titulo, r.centerX(), r.top + 88 * u, an - 80 * u); letra(c.texto2, 36f, 600, Paint.Align.CENTER); texto(detalle, r.centerX(), r.top + 146 * u, an - 80 * u)
+        val t = l.mapIndexed { i, (id, nombre) ->
+            val b = RectF(r.left + 44 * u, r.top + (178 + i * 118) * u, r.right - 44 * u, r.top + (178 + i * 118 + 102) * u); val chico = id == "despues"
+            if (!chico || apretado == id) caja(b, if (apretado == id) c.apagado else c.relleno, 51f); letra(if (chico) c.texto2 else c.texto, if (chico) 40f else 48f, 700, Paint.Align.CENTER); texto(nombre, b.centerX(), b.centerY() + 17 * u, b.width() - 60 * u); b to id
+        }
+        if (n >= 0) k.restoreToCount(n); if (toca) toques = t
+    }
+
     /* ---------- el marco ---------- */
 
     /**

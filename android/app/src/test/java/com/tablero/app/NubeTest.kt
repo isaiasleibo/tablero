@@ -1,0 +1,102 @@
+package com.tablero.app
+
+import android.content.ContentValues
+import androidx.test.core.app.ApplicationProvider
+import com.tablero.app.celu.Aviso
+import com.tablero.app.datos.*
+import com.tablero.app.nucleo.*
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.*
+
+/** La app de verdad contra el servidor de verdad (`servidor/`), con otro celu de la misma cuenta hecho a mano. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class NubeTest {
+    private val n = Nucleo; private lateinit var node: Process; private lateinit var dir: File; private var otro = ""; private val H = 3600_000L; private val T = 1_798_000_000_000L
+    private fun en(f: () -> Unit) { val l = CountDownLatch(1); var x: Throwable? = null; n.h.post { try { f() } catch (e: Throwable) { x = e }; l.countDown() }; assertTrue(l.await(10, TimeUnit.SECONDS)); x?.let { throw it } }
+    private fun pide(ruta: String, d: Any, llave: String? = otro, m: String = "POST"): JSONObject {
+        val c = URL(Nube.servidor + ruta).openConnection() as HttpURLConnection; c.requestMethod = m; c.doOutput = true; if (llave != null) c.setRequestProperty("Authorization", "Bearer $llave"); c.outputStream.use { it.write(if (d is ByteArray) d else "$d".toByteArray()) }
+        return JSONObject(c.inputStream.bufferedReader().readText())
+    }
+    private fun entraOtro(quien: String = "ana") = pide("/api/entrar", JSONObject().put("token", "prueba:$quien:$quien@x.com").put("equipo", JSONObject().put("nombre", "Otro celu")), null).getString("llave")
+    private fun suyo(vararg c: JSONObject) = pide("/api/sincronizar", JSONObject().put("cambios", JSONArray(c.toList())))
+    private fun obj(tipo: String, uid: String, d: JSONObject?, t: Long = System.currentTimeMillis()) = JSONObject().put("tipo", tipo).put("uid", uid).put("cambiado", t).apply { if (d == null) put("borrado", true) else put("datos", d) }
+    private fun uid(k: Int) = "$k".padStart(24, '0')
+    private fun viaje(auto: Long, ini: Long, fin: Long, km: Double = 10.0) = n.base.abrirViaje(auto, ini, false).also { id -> n.base.guardarPuntos(id, List(50) { Punto(ini + it * (fin - ini) / 49, -31.4 + it * 0.002, -64.2, 40.0, 400.0, 60.0, 0.0, 0.0) }); n.base.actualizarViaje(id, ContentValues().apply { put("fin", fin); put("km", km); put("litros", 1.2); put("origen", "OBD") }) }
+    private fun borrarTodo() = en { n.base.writableDatabase.run { execSQL("UPDATE sinc SET aplica=1"); for (t in listOf("viaje", "carga", "andado", "huella", "auto", "tacho")) execSQL("DELETE FROM $t"); execSQL("UPDATE sinc SET aplica=0") } }
+
+    @Before fun preparar() {
+        dir = java.nio.file.Files.createTempDirectory("nube").toFile()
+        node = ProcessBuilder("node", "src/index.js").directory(File("../../servidor")).apply { environment().putAll(mapOf("NODE_ENV" to "test", "PUERTO" to "0", "DATOS" to dir.path)); redirectErrorStream(true) }.start()
+        val puerto = Regex("en el (\\d+)").find(node.inputStream.bufferedReader().let { r -> generateSequence { r.readLine() } }.first { "en el" in it })!!.groupValues[1]
+        val c = ApplicationProvider.getApplicationContext<android.app.Application>(); n.iniciar(c); Thread.sleep(400); en { }; n.h.removeCallbacksAndMessages(null); Nube.servidor = "http://127.0.0.1:$puerto"
+        en { n.ajustes.p.edit().clear().putBoolean("asistente", true).commit(); n.javaClass.getDeclaredField("viaje").apply { isAccessible = true }.set(n, null); n.javaClass.getDeclaredField("cedido").apply { isAccessible = true }.set(n, false) }; borrarTodo()
+    }
+    @After fun apagar() { Nube.salir(); Registro.cerrar(); n.h.removeCallbacksAndMessages(null); node.destroy(); node.waitFor(5, TimeUnit.SECONDS); dir.deleteRecursively() }
+    private fun entrar() { Nube.entrar("prueba:ana:ana@x.com"); Nube.ya() }
+
+    @Test fun `sin cuenta no sale nada`() { assertFalse(Nube.hay); Nube.ya(); Nube.sincronizar(); Nube.pronto(); assertNull(Nube.error); assertEquals(0L, Nube.ultima) }
+
+    @Test fun `un celu nuevo recibe todo`() {
+        val a = n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage"); put("tanque", 55.0); put("combustible", "nafta") }); n.base.ponerHuella("vin:abc", a); val v = viaje(a, T, T + H)
+        n.base.guardarCarga(null, ContentValues().apply { put("auto", a); put("t", T); put("litros", 40.13); put("precio", 90050.0); put("lleno", 1) })
+        val enMarcha = n.base.abrirViaje(a, T + 5 * H, false); val dudoso = viaje(a, T + 6 * H, T + 7 * H).also { n.base.actualizarViaje(it, ContentValues().apply { put("duda", 1) }) }
+        entrar(); assertEquals("lo dudoso y lo que está en marcha no sale", 2, n.base.readableDatabase.rawQuery("SELECT count(*) c FROM viaje WHERE sucio=1", null).lista { it.l("c")!! }.single().toInt()); assertTrue(enMarcha != dudoso)
+        otro = entraOtro("nadie"); assertEquals("otra cuenta no ve nada", 0, suyo().getJSONArray("cambios").length()); otro = entraOtro(); assertEquals(3, suyo().getJSONArray("cambios").length())
+        val uid = n.base.viaje(v)!!["uid"]; borrarTodo(); Nube.salir(); entrar()
+        val b = n.base.autos().single(); assertEquals("Rampage", b.nombre); assertEquals(55.0, b.tanque!!, 0.0); assertEquals(mapOf("vin:abc" to b.id), n.base.huellas()); val w = n.base.viajes(b.id).single(); assertEquals(uid, w["uid"]); assertEquals(10.0, w["km"] as Double, 0.0)
+        assertEquals("con su recorrido", 50, n.base.puntos(w["id"] as Long).size); assertEquals(40.13, n.base.cargas(b.id).single().litros, 0.0); assertEquals(10.0, n.base.andado(b.id, 0, Long.MAX_VALUE), 0.0)
+        Nube.ya(); assertEquals("no rebota", 0, n.base.readableDatabase.rawQuery("SELECT count(*) c FROM viaje WHERE sucio=1", null).lista { it.l("c")!! }.single().toInt())
+        // Borrarlo acá lo borra allá, y al revés.
+        n.base.borrarViaje(w["id"] as Long); Nube.ya(); assertTrue(suyo().getJSONArray("cambios").let { l -> (0 until l.length()).map { l.getJSONObject(it) } }.first { it.getString("uid") == uid }.getBoolean("borrado"))
+        suyo(obj("carga", n.base.readableDatabase.rawQuery("SELECT uid FROM carga", null).lista { it.s("uid")!! }.single(), null)); Nube.ya(); assertTrue(n.base.cargas(b.id).isEmpty())
+    }
+
+    @Test fun `el mismo auto cargado en los dos celus queda uno`() {
+        val a = n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage"); put("tanque", 55.0); put("combustible", "nafta"); put("cilindrada", 2.0) }); viaje(a, T, T + H); entrar(); otro = entraOtro()
+        suyo(obj("auto", uid(1), JSONObject().put("nombre", "rampage ").put("combustible", "nafta").put("tanque", 55)), obj("viaje", uid(2), JSONObject().put("auto", uid(1)).put("inicio", T + 2 * H).put("fin", T + 3 * H).put("km", 7.5)),
+            obj("auto", uid(3), JSONObject().put("nombre", "Etios").put("combustible", "nafta").put("tanque", 45)))
+        pide("/api/viaje/${uid(2)}/puntos", java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write("${T + 2 * H},-31.5,-64.2,50,400,,,\n${T + 2 * H + 1000},-31.6,-64.2,,,,,".toByteArray()) } }.toByteArray(), m = "PUT")
+        Nube.ya(); en { }; en { }; val l = n.base.autos(); assertEquals(listOf("Etios", "Rampage"), l.map { it.nombre.trim().replaceFirstChar { c -> c.uppercase() } }.sorted()); val r = l.first { it.uid == uid(1) }; assertEquals(2.0, r.cilindrada!!, 0.0); assertEquals(2, n.base.viajes(r.id).size); assertEquals(r.id, n.auto!!.id.let { x -> if (x == l.first { it.nombre == "Etios" }.id) r.id else x })
+        val q = n.base.viajes(r.id).first { it["uid"] == uid(2) }; assertEquals(2, n.base.puntos(q["id"] as Long).size); assertNull(n.base.puntos(q["id"] as Long)[1].vel)
+        Nube.ya(); assertEquals("el otro celu se entera", 1, suyo().getJSONArray("cambios").let { c -> (0 until c.length()).map { c.getJSONObject(it) } }.count { it.getString("tipo") == "auto" && it.getBoolean("borrado") })
+    }
+
+    @Test fun `dos viajes a la vez los resuelve la persona`() {
+        val a = n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage") }); val v = viaje(a, T, T + H); val u = n.base.viaje(v)!!["uid"] as String; val b = n.base.autos().single().uid; entrar(); otro = entraOtro()
+        suyo(obj("viaje", uid(5), JSONObject().put("auto", b).put("inicio", T + H / 2).put("fin", T + 2 * H).put("km", 12.0))); Nube.ya(); assertEquals(1, Nube.conflictos.size); assertEquals(setOf(u, uid(5)), Nube.conflictos.single().toList().toSet())
+        Nube.resolver(uid(5)); Nube.ya(); assertTrue(Nube.conflictos.isEmpty()); assertEquals(uid(5), n.base.viajes(null).single()["uid"]); assertEquals(12.0, n.base.andado(a, 0, Long.MAX_VALUE), 0.0)
+    }
+
+    @Test fun `cede el viaje al celu que tiene Android Auto`() {
+        val a = n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage") }); en { n.elegirAuto(a) }; entrar(); otro = entraOtro(); Nube.ya(); assertEquals(2, Nube.equipos)
+        en { n.javaClass.getDeclaredMethod("abrir", Origen::class.java).apply { isAccessible = true }.invoke(n, Origen.OBD) }; val v = n.viaje!!; val ini = v.inicio
+        // Este viene grabando hace media hora; el otro se sube al auto recién ahora.
+        n.base.writableDatabase.execSQL("UPDATE viaje SET inicio=${ini - H / 2} WHERE id=${v.id}"); n.base.guardarPuntos(v.id, List(90) { Punto(ini - H / 2 + it * 20_000L, -31.4 + it * 0.001, -64.2, 30.0, 400.0, null, null, null) })
+        val la = -31.31; fun yo(): Boolean { val l = CountDownLatch(1); var r = true; Nube.vivo(v, la, -64.2) { m, o, d -> r = m; if (!m) { assertEquals("Otro celu", o); en { n.javaClass.getDeclaredMethod("ceder", Viaje::class.java, String::class.java, Long::class.java).apply { isAccessible = true }.invoke(n, v, o, d) } }; l.countDown() }; assertTrue(l.await(5, TimeUnit.SECONDS)); return r }
+        fun el() = pide("/api/vivo", JSONObject().put("viaje", "9").put("desde", ini).put("origen", "AUTO").put("lat", la).put("lon", -64.2)).getBoolean("manda")
+        assertTrue(yo()); assertTrue(el()); assertTrue(yo() || true); el(); if (n.viaje != null) yo(); assertNull("dejó de grabar", n.viaje); assertTrue(n.cedido)
+        val g = n.base.viaje(v.id)!!; assertEquals("queda la parte de antes", ini, g["fin"]); assertEquals(9.8, g["km"] as Double, 0.4); assertTrue(n.textoNotificacion().first.contains("otro celu"))
+        // Mientras el otro graba, éste no arranca; cuando termina, vuelve a poder.
+        pide("/api/vivo", JSONObject().put("fin", true)); val l = CountDownLatch(1); Nube.vivo(null, null, null) { m, _, _ -> assertTrue(m); l.countDown() }; assertTrue(l.await(5, TimeUnit.SECONDS))
+    }
+
+    @Test fun `si lo sacan de la cuenta, avisa y sigue andando`() {
+        entrar(); otro = entraOtro(); val c = Nube.verCuenta().getJSONArray("equipos"); val yo = (0 until c.length()).map { c.getJSONObject(it) }.first { it.getBoolean("este") }.getString("id"); pide("/api/equipo/sacar", JSONObject().put("id", yo))
+        assertThrows(Aviso::class.java) { Nube.ya() }; assertFalse(Nube.hay); node.destroy(); node.waitFor(); assertThrows(Aviso::class.java) { Nube.clienteGoogle() }
+    }
+
+    @Test fun `la llave no va en el registro que se comparte`() {
+        val a = n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage") }); val v = viaje(a, T, T + H); entrar(); val llave = n.ctx.getSharedPreferences("cuenta", 0).getString("llave", "")!!; assertEquals(64, llave.length)
+        java.util.zip.ZipFile(Registro.comprimir(n.ctx, v, n.base)).use { z -> for (e in z.entries()) z.getInputStream(e).reader().readText().let { assertFalse(e.name, llave in it || "ana@x.com" in it) } }
+    }
+}

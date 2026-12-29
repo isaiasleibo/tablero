@@ -13,6 +13,8 @@ import com.tablero.app.nucleo.Nucleo
 
 /** La ventana para anotar una carga: la abren el widget, el aviso y el atajo, encima de lo que haya. Es la misma interfaz, que sabe que está acá ([Puente.arranque]). */
 class VentanaCarga : BridgeActivity() {
+    // Capacitor pone su tema, que es opaco: acá va siempre el transparente, para que se vea lo de atrás.
+    override fun setTheme(t: Int) = super.setTheme(R.style.Ventana)
     override fun onCreate(b: Bundle?) {
         registerPlugin(Puente::class.java)
         Nucleo.iniciar(this)

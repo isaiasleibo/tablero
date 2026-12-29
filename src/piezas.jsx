@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from 'react-dom';
 import { ACTIVOS, LLENOS, TRAZOS } from './iconos.js';
 import { alEscribir, num } from './lib/formato.js';
+import { tablero } from './lib/puente.js';
 
 /** Por dónde se anda en la app: abrir, volver, avisar, permisos. Lo arma App.jsx. */
 export const Andar = createContext(null);
@@ -136,7 +137,7 @@ export function Campo({ n, v, onCambio, teclado = 'text', antes, despues, ayuda,
 export function CampoNumero({ v, onCambio, dec = 2, foco, ...p }) {
   const r = useRef(null), cursor = useRef(null);
   useLayoutEffect(() => { if (cursor.current != null) { r.current.setSelectionRange(cursor.current, cursor.current); cursor.current = null; } });
-  useEffect(() => { if (foco) { const t = setTimeout(() => { r.current?.focus(); r.current?.setSelectionRange(99, 99); }, 250); return () => clearTimeout(t); } }, []);
+  useEffect(() => { if (foco) { const t = setTimeout(() => { r.current?.focus(); r.current?.setSelectionRange(99, 99); tablero.teclado(); }, 250); return () => clearTimeout(t); } }, []);
   return <Campo {...p} refe={r} clase="num" teclado={dec > 0 ? 'decimal' : 'numeric'} v={v} onCambio={(n, e) => { const x = alEscribir(v, n, e.target.selectionStart, dec); cursor.current = x.cursor; onCambio(x.t); if (x.t === v) r.current.value = v; }} />;
 }
 

@@ -150,6 +150,8 @@ class Puente : Plugin() {
         val m = context.getSystemService(AppWidgetManager::class.java)
         if (!m.isRequestPinAppWidgetSupported || !m.requestPinAppWidget(ComponentName(context, WidgetCarga::class.java), null, null)) throw Aviso("Agregalo a mano: mantené apretada la pantalla de inicio, Widgets, Tablero.")
     }
+    /** Enfocar un campo sin que la persona lo toque no abre el teclado: hay que pedirlo. */
+    @PluginMethod fun teclado(c: PluginCall) { activity.runOnUiThread { bridge.webView.requestFocus(); context.getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(bridge.webView, 0) }; c.resolve() }
     @PluginMethod fun cerrarVentana(c: PluginCall) { c.texto("texto")?.let { t -> activity.runOnUiThread { Toast.makeText(context.applicationContext, t, Toast.LENGTH_SHORT).show() } }; c.resolve(); activity.finish() }
 
     /* ---------- ajustes ---------- */

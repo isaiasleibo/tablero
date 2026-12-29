@@ -4,7 +4,7 @@ import { FotoRecorrido, MapaVivo } from './mapas.jsx';
 import { cardinal, dia, num, plata, reloj } from './lib/formato.js';
 import { CLAVES, tablero } from './lib/puente.js';
 
-const AIRE = { lados: 44, arriba: 110, abajo: 84 }, RANGOS = [60, 300, 600, 1800, 3600];
+const AIRE = { lados: 44, arriba: 110, abajo: 84 }, CON_CLIMA = { ...AIRE, arriba: 138 }, RANGOS = [60, 300, 600, 1800, 3600];
 export const val = (f, k) => f.datos[k]?.v ?? null;
 export const unidad = (f) => (f.auto?.combustible === 'gnc' ? 'm³' : 'L');
 export const Velo = () => <><div className="velo a" /><div className="velo b" /></>;
@@ -23,7 +23,7 @@ export function Inicio({ f, activa }) {
   const d = !anda && u?.vs.length ? u : null, hayMapa = (la != null && lo != null) || d?.tramos.length > 0;
   const bajar = (y) => { const m = mapa.current; if (m) { m.style.transform = `translateY(${-y * 0.7}px)`; m.style.opacity = 1 - Math.min(1, y / (m.offsetHeight * 0.6)); } };
   return <div className="llena inicio">
-    {hayMapa && <div className="mapa-inicio" ref={mapa}>{d?.tramos.length ? <FotoRecorrido clave={d.clave} tramos={d.tramos} aire={AIRE} tema={a.aj.tema} /> : la != null && <MapaVivo key={a.aj.tema} aca={[la, lo]} traza={f.viaje?.traza ?? []} activa={activa} />}<Velo /></div>}
+    {hayMapa && <div className="mapa-inicio" ref={mapa}>{d?.tramos.length ? <FotoRecorrido clave={`${d.clave}${f.clima ? '|clima' : ''}`} tramos={d.tramos} aire={f.clima ? CON_CLIMA : AIRE} tema={a.aj.tema} /> : la != null && <MapaVivo key={a.aj.tema} aca={[la, lo]} traza={f.viaje?.traza ?? []} activa={activa} />}<Velo /></div>}
     <Rollo barra alBajar={bajar}>
       <div className="estado"><Chapa tono={f.conectado ? 'var(--verde)' : 'var(--borde)'}>{f.conectado ? 'Android Auto' : 'Sin Android Auto'}</Chapa><button onClick={() => a.ir(3)}><ChapaObd f={f} /></button></div>
       {f.clima && <ElClima c={f.clima} onClick={() => a.abrir('clima')} />}
@@ -42,7 +42,7 @@ function Panel({ f, u, activa }) {
   const a = usarAndar(), v = f.viaje, vel = val(f, 'vel'), U = unidad(f), pen = val(f, 'pendiente'), r = val(f, 'rumbo'), l100 = val(f, 'l100'), nivel = val(f, 'nivel'), rel = usarAparece();
   const tono = pen == null || Math.abs(pen) <= 0.5 ? 'var(--gris)' : pen > 0 ? 'var(--naranja)' : 'var(--azul)';
   // Gira por el lado corto: de 350° a 10° son 20, no 340.
-  const giro = useRef(r ?? 0); if (r != null) giro.current += ((((r - giro.current) % 360) + 540) % 360) - 180;
+  const giro = useRef(r ?? 0); if (r != null) { const x = ((((r - giro.current) % 360) + 540) % 360) - 180; if (Math.abs(x) >= 2) giro.current += x; }   // con menos, es el sensor que tiembla
   const prom = [`Promedio`, num(f.promedio?.valor, 1), `${U}/100`];
   return <>
     {u ? <div key="dia" className="cabeza-dia fila-h"><button className="crece" onClick={() => a.abrir('dia', { ids: u.ids })}><h1 className="t-enorme">{u.dia}</h1><Explica><Contando v={u.vs.reduce((s, x) => s + x.km, 0)} dec={1} /> km, {u.vs.length === 1 ? 'un viaje' : `${u.vs.length} viajes`}</Explica></button>{u.tramos.length > 0 && <Redonda icono="play" d="Ver recorrido" t={56} llena onClick={() => a.abrir('repetir', { ids: u.ids })} />}</div>

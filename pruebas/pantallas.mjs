@@ -21,7 +21,7 @@ const PANTALLAS = {
   duda: ['duda', []], dudas: ['parado&dudas', []],
   cuenta_sin: ['', [toca('Ajustes'), toca('Tus viajes en')]], cuenta: ['nube', [toca('Ajustes'), toca('ana@')]], cuenta_abajo: ['nube', [toca('Ajustes'), toca('ana@'), baja]], conflictos: ['parado&nube', [toca('Dos viajes')]], nube_inicio: ['parado&nube&cedido', []],
   version_aviso: ['parado&version', []], version: ['parado&version', [toca('Hay una versión')]],
-  clima: ['', [toca('Clima')]], clima_abajo: ['', [toca('Clima'), baja]],
+  clima: ['', [toca('Clima')]], ajustes_todo: ['', [toca('Ajustes'), baja]], clima_abajo: ['', [toca('Clima'), baja]],
   autos: ['', [toca('Ajustes'), toca('Rampage')]], auto: ['', [toca('Ajustes'), toca('Rampage'), toca('Rampage')]], permisos: ['', [toca('Ajustes'), toca('Permisos')]], altura: ['', [toca('Ajustes'), toca('Corregir la altura')]], diagnostico: ['', [toca('Ajustes'), toca('Diagnóstico')]], adaptador: ['', [toca('OBD2'), toca('Cambiar')]], registro: ['', [toca('OBD2'), toca('Registro')]], tema: ['', [toca('Ajustes'), toca('Tema')]],
   claro_inicio: ['tema=claro', []], claro_consumo: ['tema=claro', [toca('Consumo')]], claro_ajustes: ['tema=claro', [toca('Ajustes')]], claro_viajes: ['tema=claro', [toca('Viajes'), espera(1500)]], letra_inicio: ['corte&recarga&faltan', []], asistente_0: ['asistente', []], asistente_6: ['asistente&paso=6', []], asistente_8: ['asistente&paso=8', []], ventana: ['ventana', []], ventana_recarga: ['ventana&recarga', []],
 };

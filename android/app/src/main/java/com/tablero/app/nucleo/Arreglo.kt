@@ -11,6 +11,17 @@ import kotlin.math.abs
  * cuenta: subió el nivel de a poco. El registro tiene el dato crudo de cada segundo, así que se vuelve a calcular.
  */
 object Arreglo {
+    /** Hasta la 3.5.3, un viaje medido entero podía quedar «Estimado» por el último segundo. El registro dice cuánto se midió. */
+    fun medidos(base: Base, datosDe: (Long) -> File) {
+        for (m in base.viajes(null)) {
+            if (m["medido"] == 1L || (m["fuente"] as? String)?.startsWith("OBD2, presión") != true) continue
+            val id = m["id"] as Long; val f = datosDe(id).takeIf { it.exists() } ?: continue; var con = 0; var medidas = 0
+            f.useLines { ls -> val it = ls.iterator(); if (!it.hasNext()) return@useLines; val c = it.next().split(','); val lh = c.indexOf("lh"); val q = c.indexOf("caudal"); if (lh < 0 || q < 0) return@useLines
+                for (l in it) { val x = l.split(','); if (x.size == c.size && x[lh].isNotEmpty()) { con++; if (x[q].isNotEmpty()) medidas++ } } }
+            if (con > 60 && medidas >= con * 0.95) base.actualizarViaje(id, ContentValues().apply { put("medido", 1); put("fuente", "OBD2, caudal de combustible") })
+        }
+    }
+
     class Fila(val t: Long, val vel: Double?, val crudo: Double?, val litros: Double?)
     /** El nivel de cada segundo, ya en la escala de la aguja, y la carga que hubo. */
     class Hecho(val niveles: List<Pair<Long, Double>>, val carga: Cargado?, val tope: Double, val final: Double?)

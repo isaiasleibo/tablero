@@ -1,11 +1,12 @@
 {
   "name": "tablero",
-  "version": "3.5.3",
+  "version": "3.6.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "panel": "vite build --config vite.panel.js",
     "test": "node --test pruebas/unidad.test.mjs"
   },
   "dependencies": {

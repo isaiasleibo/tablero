@@ -35,6 +35,10 @@ class Sensores(private val ctx: Context, private val datos: Datos, private val h
         if (m.length > 6 && m.startsWith("GGA", 3)) m.split(',').getOrNull(11)?.toDoubleOrNull()?.let { geoide = it }
     }
 
+    /** La última ubicación que tuvo el celu, de cualquier app, si es de la última hora: para el clima alcanza, y adentro de una casa el GPS puede no enganchar. */
+    @SuppressLint("MissingPermission")
+    fun ultima(): Location? = if (!permiso()) null else runCatching { lm.allProviders.mapNotNull { lm.getLastKnownLocation(it) }.filter { SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos < 3600_000_000_000L }.maxByOrNull { it.elapsedRealtimeNanos } }.getOrNull()
+
     fun permiso() = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     @SuppressLint("MissingPermission")

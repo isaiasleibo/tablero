@@ -12,6 +12,7 @@ import { Adaptador, Obds, Registro } from './Obd.jsx';
 import { CorregirAltura, Diagnostico, LosAjustes, LosAutos, LosPermisos, UnAuto } from './Ajustes.jsx';
 import { Conflictos, Cuenta } from './Cuenta.jsx';
 import { Clima } from './Clima.jsx';
+import { Encima } from './encima.jsx';
 import { Actualizar } from './Version.jsx';
 import { Asistente } from './Asistente.jsx';
 
@@ -67,21 +68,10 @@ export function App() {
   const v = f.viaje;
   return <Andar.Provider value={todo}>
     <Secciones f={f} parte={parte} viene={viene} atras={hay > 0} graba={!!v} alIr={(i) => { if (esNativo) Haptics.selectionChanged().catch(() => {}); a.ir(i); }} />
-    {pila.map((x, i) => <Encima key={x.id} x={x} tapada={pila.slice(i + 1).filter((y) => !y.va)} f={f} />)}
+    {pila.map((x, i) => <Encima key={x.id} x={x} C={ENCIMA[x.que]} quieta={QUIETAS.has(x.que)} tapada={pila.slice(i + 1).filter((y) => !y.va)} f={f} />)}
     {terminar && v && <Pregunta titulo="¿Terminar el viaje?" texto={v.km < 0.5 ? 'Todavía no llega a 500 m: si lo terminás ahora, no se guarda.' : `${num(v.km, 1)} km en ${reloj(f.hora - v.inicio)}.`} si="Terminar" alNo={() => ponTerminar(false)} alSi={() => a.hacer(async () => { if ((await tablero.detener()).guardado) { a.cambio(); avisar('Viaje guardado'); } })} />}
     <Aviso x={aviso} />
   </Andar.Provider>;
-}
-
-/** Lo de encima entra desde la derecha, entero; la repetición se abre desde adentro. */
-function Encima({ x, tapada, f }) {
-  const [e, pon] = useState('antes'), [oculta, ponOculta] = useState(false), C = ENCIMA[x.que], T = tapada.length > 0;
-  useEffect(() => { const r = requestAnimationFrame(() => requestAnimationFrame(() => pon(''))); return () => cancelAnimationFrame(r); }, []);
-  useEffect(() => { ponOculta(false); if (T) { const t = setTimeout(() => ponOculta(true), 480); return () => clearTimeout(t); } }, [T]);
-  const cual = x.va ? 'ido' : e || (T ? `tapada ${tapada[0].que === 'repetir' ? 'bajo-peli' : ''}` : '');
-  const g = useRef(f), activa = !T && !x.va; if (activa && !QUIETAS.has(x.que)) g.current = f; const ve = g.current;
-  const cuerpo = useMemo(() => <C {...x.p} f={ve} activa={activa} />, [C, x.p, ve, activa]);
-  return <div className={`encima ${x.que === 'repetir' ? 'adentro-de' : ''} ${cual} ${oculta ? 'oculta' : ''}`}>{cuerpo}</div>;
 }
 
 function Secciones({ f: ahora, parte, viene, atras, graba, alIr }) {

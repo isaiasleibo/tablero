@@ -21,6 +21,8 @@ enum class Seccion(val nombre: String, val icono: Int) {
 
     /** Tiene gráficos con tiempo ajustable. */
     val conRango get() = this == GRAFICOS || this == ALTIMETRO
+    /** Lleva un botón más arriba: el tiempo de los gráficos, o actualizar el clima. */
+    val conBoton get() = conRango || this == CLIMA
     /** Tiene dos partes que se pasan deslizando. */
     val conPartes get() = this == MOTOR
 }
@@ -225,6 +227,7 @@ class Dibujo(private val ctx: Context) {
             caja(q, if (apretado == "rango") c.acento else c.linea, 47f); q.inset(3 * e, 3 * e); caja(q, if (apretado == "rango") c.pastilla else c.tarjeta, 44f)
             letra(c.texto, 36f, 600, Paint.Align.CENTER); texto(t, q.centerX(), q.centerY() + 13 * e, q.width() - 20 * e); q.inset(-9 * e, -9 * e); l += q to "rango"
         }
+        if (s == Seccion.CLIMA) redondo(x - 224 * e, y, "clima", R.drawable.ic_actualizar, Clima.pidiendo)
         val lados = Seccion.entries.filter { it.alCostado }; val paso = min(114 * e, (a - 130 * e) / lados.size)
         lados.forEachIndexed { i, q -> redondo(x, a - 68 * e - (lados.lastIndex - i) * paso, "s${q.ordinal}", if (q == s) q.lleno else q.icono, q == s) }
         toques = l
@@ -324,7 +327,7 @@ class Dibujo(private val ctx: Context) {
         val z = RectF(libre.left + 26 * chico, techo + 16 * chico, borde - 16 * chico, libre.bottom - 26 * chico)
         if (conBarra) z.bottom -= 100 * chico
         val ancha = z.width() > z.height() * 1.5f
-        fun arriba(x: Seccion) = RectF(libre.left + 32 * chico, 0f, w - (238 + if (x.conRango && !conBarra) 180 else 0) * e, techo)
+        fun arriba(x: Seccion) = RectF(libre.left + 32 * chico, 0f, w - (238 + if (x.conRango && !conBarra) 180 else if (x == Seccion.CLIMA && !conBarra) 112 else 0) * e, techo)
         rangoNuevo = null; pistaNueva = null; zonasNuevas = ArrayList()
         u = chico; if (conBarra) pestanas(RectF(z.left, z.bottom + 16 * u, z.right, z.bottom + 100 * u), s, de, f) else pestanas = emptyList()
         if (de == null || f >= 1f) { u = e; titulo(arriba(s), s); cronometro(arriba(s), s); seccion(z, s, ancha); encender(); rango = rangoNuevo; pista = pistaNueva; zonas = zonasNuevas; return }
@@ -532,19 +535,22 @@ class Dibujo(private val ctx: Context) {
     private val DIBUJOS = mapOf("sol" to R.drawable.ic_sol, "luna" to R.drawable.ic_luna, "nube" to R.drawable.ic_nube, "solnube" to R.drawable.ic_solnube, "lunanube" to R.drawable.ic_lunanube, "lluvia" to R.drawable.ic_lluvia, "tormenta" to R.drawable.ic_tormenta, "nieve" to R.drawable.ic_nieve, "niebla" to R.drawable.ic_niebla)
     private fun tinte(i: String) = when (i) { "sol", "solnube" -> c.naranja; "lluvia", "tormenta", "nieve" -> c.azul; else -> c.texto2 }
     private val soloHora = java.text.SimpleDateFormat("H", java.util.Locale.US)
+    private val horaClima = java.text.SimpleDateFormat("H:mm", java.util.Locale.US)
 
     /** Cómo está ahora, bien grande, y abajo las próximas horas. */
     private fun clima(r: RectF, ancha: Boolean) {
         val t = Clima.actual(); val b = r.bottom - r.height() * if (ancha) 0.42f else 0.36f; val a = RectF(r.left, r.top, r.right, b - g); caja(a)
-        if (t == null) { icono(R.drawable.ic_nube, a.centerX(), a.centerY() - 40 * u, 120 * u, c.tenue); letra(c.texto2, 44f, 600, Paint.Align.CENTER); texto("Sin clima: hace falta internet y la ubicación", a.centerX(), a.centerY() + 80 * u, a.width() - 60 * u) }
+        if (t == null) { icono(R.drawable.ic_nube, a.centerX(), a.centerY() - 40 * u, 120 * u, c.tenue); letra(c.texto2, 44f, 600, Paint.Align.CENTER); texto(Clima.porQue() ?: "Buscando el clima…", a.centerX(), a.centerY() + 80 * u, a.width() - 60 * u) }
         else {
-            val cy = a.centerY(); icono(DIBUJOS.getValue(t.icono), a.left + 130 * u, cy, 180 * u, tinte(t.icono))
+            val cy = a.centerY() - 24 * u; icono(DIBUJOS.getValue(t.icono), a.left + 130 * u, cy, 180 * u, tinte(t.icono))
             letra(c.texto, 220f, 700); val s = "${num(t.temp)}°"; val w = tx.measureText(s); texto(s, a.left + 250 * u, cy + 78 * u)
             val x = a.left + 250 * u + w + 36 * u; val m = a.right - 24 * u - x; val llueve = t.lluviaDesde(System.currentTimeMillis())
             val l = listOf(t.cielo?.nombre.orEmpty() to c.texto, (llueve?.let { "${it.cielo?.nombre} a las ${soloHora.format(it.t)}" } ?: t.dias.firstOrNull()?.let { "Máx. ${num(it.max)}°, mín. ${num(it.min)}°" }).orEmpty() to if (llueve != null) c.azul else c.texto2,
                 (t.rafagas?.takeIf { it >= 40 }?.let { "Ráfagas de ${num(it)} km/h" } ?: t.viento?.let { "Viento ${num(it)} km/h" }).orEmpty() to if ((t.rafagas ?: 0.0) >= 50) c.naranja else c.texto2)
             l.forEachIndexed { i, (n, col) -> rotulo(n, x, cy + (i - 1) * 72 * u + 16 * u, if (i == 0) 52f else 44f, col, m) }
         }
+        // Cuándo se actualizó, o por qué no se pudo.
+        if (t != null) { letra(c.texto2, 34f, 600, Paint.Align.CENTER); texto(Clima.porQue()?.let { if (Clima.pidiendo) "Actualizando…" else it } ?: "Actualizado a las ${horaClima.format(Clima.hora)}", a.centerX(), a.bottom - 26 * u, a.width() - 60 * u) }
         val ahora = System.currentTimeMillis(); val hs = t?.horas?.filter { it.t > ahora }?.let { l -> if (ancha) l.take(6) else l.take(5) } ?: emptyList(); val n = if (ancha) 6 else 5; val w = (r.width() - g * (n - 1)) / n
         for (i in 0 until n) {
             val q = RectF(r.left + i * (w + g), b, r.left + i * (w + g) + w, r.bottom); caja(q); val h = hs.getOrNull(i) ?: continue; val moja = (h.lluvia ?: 0) >= 30

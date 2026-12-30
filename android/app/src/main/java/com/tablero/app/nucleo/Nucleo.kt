@@ -35,6 +35,11 @@ class Viaje(val id: Long, val inicio: Long, @Volatile var auto: Long, @Volatile 
     var km = 0.0; var segMov = 0.0; var velMax = 0.0
     var ultimoMov = inicio
     var kmObd = 0.0; var litrosObd = 0.0
+    /** Cuántos litros contó cada fuente. Con la última sola, un viaje medido entero que terminaba con un segundo estimado quedaba «Estimado». */
+    private val fuentes = HashMap<String, DoubleArray>()
+    fun contar(c: Consumo, litros: Double) { val x = fuentes.getOrPut(c.fuente) { DoubleArray(2) }; x[0] += litros; if (c.medido) x[1] += litros }
+    /** La fuente de la mayor parte, y si casi todo fue medido. Sólo si se contó el viaje entero: si Android cerró la app en el medio, no se sabe. */
+    fun deDonde(): Pair<String, Boolean>? { val t = fuentes.values.sumOf { it[0] }; if (t <= 0 || t < litrosObd * 0.8) return null; return fuentes.maxBy { it.value[0] }.key to (fuentes.values.sumOf { it[1] } >= t * 0.95) }
     val desnivel = Desnivel()
 
     /** La foto del viaje al desconectar Android Auto: hora, km, segundos en movimiento, máxima y desnivel. */
@@ -200,7 +205,7 @@ object Nucleo {
         // Si algo falla, se vuelve a levantar a los 3 segundos y el viaje sigue donde estaba.
         val deAntes = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e -> Registro.caida(e); runCatching { if (hacenFalta()) Vigia.programar(ctx, 3000) }; deAntes?.uncaughtException(t, e) }
-        ajustes = Ajustes(ctx); base = Base(ctx); Registro.iniciar(ctx); Nube.iniciar(ctx)
+        ajustes = Ajustes(ctx); base = Base(ctx); Registro.iniciar(ctx); Nube.iniciar(ctx); Clima.iniciar(ctx)
         com.tablero.app.auto.ServicioTactil.acomodar(ctx)
         // Hasta la 2.1 el nivel del OBD2 se usaba crudo: lo que se dedujo con él no sirve.
         if (!ajustes.p.getBoolean("nivelFiltrado", false)) ajustes.p.edit().apply { ajustes.p.all.keys.filter { it.startsWith("nivel/") || it.startsWith("antes/") || it == "recarga" }.forEach { remove(it) }; putBoolean("nivelFiltrado", true) }.apply()
@@ -273,6 +278,10 @@ object Nucleo {
     private fun guardarCorte(v: Viaje) { ajustes.corte = "${v.id};" + v.fotografiar(pared()).joinToString(";") }
 
     /* ---------- quién lo necesita prendido ---------- */
+
+    /** Tablero a la vista, en el celu o en el auto. Estar conectado a Android Auto no alcanza, salvo con la interfaz común, que no avisa. */
+    private val aLaVista get() = mirando.any { it != "auto" || !ajustes.tactil }
+    private var ultima: android.location.Location? = null; private var tUltima = -9999L
 
     fun mirar(quien: String, si: Boolean) = h.post {
         if (si) Nube.cadaTanto(60_000)
@@ -363,7 +372,7 @@ object Nucleo {
         Registro.evento("OBD2 ${e.texto.lowercase()}: $detalle")
         h.post {
             if (e == EstadoObd.CONECTADO) { huboObd = true; ver(Huellas.CHASIS, obd.vin); if (!emulador) ajustes.p.edit().putInt("obdForma", obd.preferida).apply() }
-            else if (huboObd && e == EstadoObd.DESCONECTADO) { huboObd = false; if (viaje != null && detalle != "Apagado") avisar("Se cortó el OBD2. Sigo grabando sin él.") }
+            else if (huboObd && e == EstadoObd.DESCONECTADO) { huboObd = false; /* Con el motor apagado no se cortó nada: la camioneta duerme sus centralitas. */ if (viaje != null && motor && detalle != "Apagado") avisar("Se cortó el OBD2. Sigo grabando sin él.") }
         }
     }
 
@@ -443,6 +452,7 @@ object Nucleo {
     private fun leerNiveles() { porNivel = ajustes.nivel(claveNivel); recarga = Recarga(ajustes.nivelAntes(claveNivel)); tanque = ajustes.tanque(claveNivel); tNivel = 0 }
 
     private fun arreglar() {
+        if (!ajustes.p.getBoolean("arreglo360", false)) { ajustes.p.edit().putBoolean("arreglo360", true).apply(); runCatching { Arreglo.medidos(base, Registro::datosDe) }.onFailure { android.util.Log.e("Nucleo", "No se pudo corregir de dónde salió el consumo", it) } }
         val a = auto ?: return; if (ajustes.p.getBoolean("arreglo283", false)) return
         ajustes.p.edit().putBoolean("arreglo283", true).apply()
         runCatching { Arreglo.delViajeConCarga(base, a, ajustes, claveNivel, Registro::datosDe) }.onFailure { android.util.Log.e("Nucleo", "No se pudo arreglar el viaje", it) }
@@ -530,7 +540,7 @@ object Nucleo {
     /** Litros del viaje: lo que contó el OBD2 y, en la parte sin él, los km por el promedio. */
     fun consumoViaje(v: Viaje): Consumo? {
         val resto = (v.km - v.kmObd).coerceAtLeast(0.0)
-        if (v.litrosObd > 0 && resto < 0.1 + v.km * 0.03) return Consumo(v.litrosObd, fuenteObd ?: "OBD2", obdMedido)
+        if (v.litrosObd > 0 && resto < 0.1 + v.km * 0.03) return v.deDonde()?.let { (f, m) -> Consumo(v.litrosObd, f, m) } ?: Consumo(v.litrosObd, fuenteObd ?: "OBD2", obdMedido)
         val p = estimado() ?: return if (v.litrosObd > 0 && resto < v.km * 0.2) Consumo(v.litrosObd, "OBD2, sin una parte del viaje", false) else null
         return if (v.litrosObd > 0) Consumo(v.litrosObd + resto * p.valor / 100, "OBD2 y, sin conexión, tu promedio", false) else Consumo(v.km * p.valor / 100, p.fuente, false)
     }
@@ -594,7 +604,7 @@ object Nucleo {
         datos.poner(Clave.CONSUMO_LH, c?.valor, Fuente.CALCULO, 2500)
         datos.poner(Clave.CONSUMO_L100, c?.let { Calculo.porCien(it.valor, vel) }, Fuente.CALCULO, 2500)
         val gastado = (c?.valor ?: 0.0) * dt / 3600
-        if (c != null) { fuenteObd = c.fuente; obdMedido = c.medido; if ((viaje?.duda ?: 0) == 0) { andKmObd += km; andLitros += (base0?.valor ?: 0.0) * dt / 3600 }; viaje?.let { it.kmObd += km; it.litrosObd += gastado } }
+        if (c != null) { fuenteObd = c.fuente; obdMedido = c.medido; if ((viaje?.duda ?: 0) == 0) { andKmObd += km; andLitros += (base0?.valor ?: 0.0) * dt / 3600 }; viaje?.let { it.kmObd += km; it.litrosObd += gastado; it.contar(c, gastado) } }
 
         // El del OBD2 es el flotador crudo y se filtra. El que da el auto por Android Auto ya viene como la aguja.
         val crudo = datos.leer(Clave.NIVEL_CRUDO)
@@ -610,7 +620,8 @@ object Nucleo {
                 if (!simulado) ajustes.guardarTope(claveNivel, tanque.tope)
                 Registro.evento("Tanque lleno: el flotador no pasa de ${"%.1f".format(tanque.tope)} %")
             }
-            if (tanque.salto) { tSalto = t; Registro.evento("El nivel saltó de ${previo?.roundToInt()} a ${tanque.nivel?.roundToInt()} % (sin escalar)") }
+            // Se compara con lo que había justo antes: el nivel filtrado baja con lo que se gasta, y el de la última vez que estuvo quieto puede ser de hace dos viajes.
+            if (tanque.salto) { tSalto = t; previo?.let { recarga.antes = tanque.aguja(it) }; Registro.evento("El nivel saltó de ${previo?.roundToInt()} a ${tanque.nivel?.roundToInt()} % (sin escalar)") }
             datos.poner(Clave.NIVEL, tanque.aguja(tanque.nivel), crudo.fuente, 45_000)
         }
         porNivel.sumar(datos.valor(Clave.NIVEL), km)
@@ -645,7 +656,7 @@ object Nucleo {
 
         if (v != null) { grabar(v, ahora, dt, vel, km, alt); Registro.fila(datos, v.km, v.litrosObd); if (t - tCelu > 60_000) { tCelu = t; Registro.celu(ctx) } } else empezarSolo(vel, t)
         if (t - tAndado > 60_000) bajarAndado()
-        if (v != null || mirando.isNotEmpty()) Clima.revisar(datos.valor(Clave.LATITUD), datos.valor(Clave.LONGITUD))
+        if (aLaVista) { val l = if (datos.valor(Clave.LATITUD) == null && t - tUltima > 5000) sensores.ultima().also { ultima = it; tUltima = t } else ultima; Clima.revisar(datos.valor(Clave.LATITUD) ?: l?.latitude, datos.valor(Clave.LONGITUD) ?: l?.longitude) }
         if (t - tControl > 15_000) { tControl = t; controlarConexion(t) }
         if (v != null && ahora / 1000 % 5 == 0L) Servicio.actualizar()
     }

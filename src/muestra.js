@@ -30,6 +30,7 @@ const m = {
     nube: si('nube') ? { hay: true, mail: 'ana@ejemplo.com', ultima: ahora - 9e5, error: null, ocupada: false, conflictos: 1, cedido: si('cedido') } : { hay: false, conflictos: 0 },
     autos: si('duda') ? [{ id: 1, nombre: 'Rampage' }, { id: 2, nombre: 'Etios' }, { id: 3, nombre: 'Kangoo' }] : [{ id: 1, nombre: 'Rampage' }],
     dudas: si('dudas') ? [{ id: 9, inicio: ahora - 26 * H, fin: ahora - 25.6 * H, km: 12.4, duda: 1 }] : [],
+    climaEs: { pidiendo: false, porque: si('sinclima') ? 'Sin internet. Se actualiza solo cuando vuelve' : null, hora: ahora },
     version: { actual: '3.5.0', callada: false, nueva: si('version') ? { numero: '3.6.0', url: 'https://github.com/', notas: '- Más datos en cada viaje\n- La repetición va más fluida' } : null },
     clima: si('vacio') || si('sinclima') ? null : { temp: 31.1, sensacion: 32.3, icono: 'solnube', cielo: 'Algo nublado', viento: 16, rafagas: 44, humedad: 50, fuente: 'Open-Meteo', lluvia: si('corte') ? { t: ahora + 3 * H, cielo: 'Tormenta' } : null, horas: Array.from({ length: 12 }, (_, i) => ({ t: Math.ceil(ahora / H) * H + i * H, temp: 31 - i, lluvia: i * 6, icono: ['solnube', 'nube', 'lluvia', 'tormenta', 'lunanube', 'luna'][i >> 1] })), dias: [[32, 22, 31, 'solnube'], [25, 17, 80, 'lluvia'], [25, 14, 5, 'sol'], [28, 15, 0, 'sol'], [30, 19, 45, 'tormenta'], [27, 18, 10, 'nube']].map(([max, min, lluvia, icono], i) => ({ t: ahora + i * 24 * H, max, min, lluvia, icono })) },
   }),

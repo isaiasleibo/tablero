@@ -86,6 +86,7 @@ class Puente : Plugin() {
             "recarga" to n.ajustes.recarga?.let { js("litros" to it.litros, "antes" to it.antes, "despues" to it.despues, "hora" to it.hora, "lleno" to it.lleno) },
             "clima" to Clima.actual()?.let { t -> js("leido" to t.leido, "temp" to t.temp, "sensacion" to t.sensacion, "icono" to t.icono, "cielo" to t.cielo?.nombre, "viento" to t.viento, "rafagas" to t.rafagas, "humedad" to t.humedad, "fuente" to t.fuente, "lluvia" to t.lluviaDesde(System.currentTimeMillis())?.let { js("t" to it.t, "cielo" to it.cielo?.nombre) },
                 "horas" to lista(t.horas.map { js("t" to it.t, "temp" to it.temp, "lluvia" to it.lluvia, "icono" to it.icono) }), "dias" to lista(t.dias.map { js("t" to it.t, "max" to it.max, "min" to it.min, "lluvia" to it.lluvia, "icono" to it.cielo?.icono, "cielo" to it.cielo?.nombre) })) },
+            "climaEs" to js("pidiendo" to Clima.pidiendo, "porque" to Clima.porQue(), "hora" to Clima.hora.takeIf { it > 0 }),
             "dudas" to lista(n.dudas.map { js("id" to it["id"], "inicio" to it["inicio"], "fin" to it["fin"], "km" to it["km"], "duda" to it["duda"]) }),
             "autos" to if (n.viaje?.duda ?: 0 > 0 || n.dudas.isNotEmpty()) lista(n.opciones().map { js("id" to it.id, "nombre" to it.nombre) }) else JSArray(),
             "nube" to js("hay" to Nube.hay, "mail" to Nube.mail, "ultima" to Nube.ultima, "error" to Nube.error, "ocupada" to Nube.ocupada, "conflictos" to Nube.conflictos.size, "cedido" to n.cedido),
@@ -207,6 +208,7 @@ class Puente : Plugin() {
 
     private fun ajustesJson() = n.ajustes.let { js("iniciarAuto" to it.iniciarAuto, "iniciarObd" to it.iniciarObd, "iniciarMov" to it.iniciarMov, "espera" to it.espera, "avisarCarga" to it.avisarCarga, "tema" to it.tema, "asistente" to it.asistente, "tactil" to it.tactil, "rango" to it.rango) }
     @PluginMethod fun ajustes(c: PluginCall) = c.resolve(ajustesJson())
+    @PluginMethod fun actualizarClima(c: PluginCall) = c.probar { Clima.ya() }
     @PluginMethod fun buscarVersion(c: PluginCall) = fondo(c) { try { Version.ya(context) } catch (e: Exception) { throw Aviso("No se pudo preguntar. Fijate si hay internet.") }; js("hay" to (Version.nueva(context) != null)) }
     @PluginMethod fun callarVersion(c: PluginCall) = c.probar { Version.callar(context) }
     @PluginMethod fun ponerAjuste(c: PluginCall) = c.probar {

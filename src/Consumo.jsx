@@ -16,7 +16,7 @@ export function Consumos({ f }) {
       <div className={`numero ${pr ? '' : 'sin'}`} style={{ fontSize: 76 }}><Cifras t={num(pr?.valor, 1)} /><small style={{ marginLeft: 6 }}>{u}/100 km</small></div>
       <Explica style={{ margin: '2px 0 26px' }}>{pr?.fuente ?? (f.auto?.tanque != null ? 'Hacen falta unos 10 km y que baje el nivel, o dos cargas a tanque lleno.' : 'Todavía no hay con qué calcularlo')}</Explica>
       <div className="fila-h entre" style={{ paddingBottom: 10 }}><Dato n="Combustible" v={num(nivel)} u="%" /><Dato n="Alcanza para" v={num(val(f, 'autonomia'))} u="km" /></div><Nivel f={nivel} />
-      {(nivel != null || val(f, 'nivelCrudo') != null) && <Boton tipo="suave" style={{ marginTop: 18 }} onClick={() => pon(true)}>Anotar qué marca la aguja</Boton>}
+      {!a.panel && (nivel != null || val(f, 'nivelCrudo') != null) && <Boton tipo="suave" style={{ marginTop: 18 }} onClick={() => pon(true)}>Anotar qué marca la aguja</Boton>}
     </Bloque>
     {!pr && f.auto?.tanque == null && <AvisoCaja onClick={() => a.abrir('auto', { auto: f.auto })}><div><div className="t-medio">Falta la capacidad del tanque</div><Explica>Tocá para cargarla</Explica></div></AvisoCaja>}
     <Bloque><Encabezado t="Este mes" /><Datos columnas={3} tam={22} l={[['Recorrido', num(s(mes, (v) => v.km), 1), 'km'], ['Consumo', mes.length ? num(s(mes, (v) => v.litros), 1) : '--', u], ['Costo', plata(mes.some((v) => v.precio != null) ? s(mes, costo) : null)]]} />{!mes.length && <Explica style={{ marginTop: 14 }}>Los viajes de prueba no se cuentan.</Explica>}</Bloque>

@@ -12,6 +12,7 @@ export function ChapaObd({ f }) { return f.obd.equipo == null ? <Chapa tono="var
 
 /** El mapa, que se funde con el fondo, y sobre él los datos. Andando, dónde estás; parado, tu último día. */
 export function Inicio({ f, activa }) {
+  const porque = f.climaEs?.porque, conClima = !!(f.clima || porque);
   const a = usarAndar(), la = val(f, 'lat'), lo = val(f, 'lon'), anda = !!f.viaje || (val(f, 'vel') ?? 0) >= 3, mapa = useRef(null);
   const u = usarPedido(async () => {
     const l = (await tablero.viajes()).viajes; if (!l.length) return { vs: [] };
@@ -23,12 +24,12 @@ export function Inicio({ f, activa }) {
   const d = !anda && u?.vs.length ? u : null, hayMapa = (la != null && lo != null) || d?.tramos.length > 0;
   const bajar = (y) => { const m = mapa.current; if (m) { m.style.transform = `translateY(${-y * 0.7}px)`; m.style.opacity = 1 - Math.min(1, y / (m.offsetHeight * 0.6)); } };
   return <div className="llena inicio">
-    {hayMapa && <div className="mapa-inicio" ref={mapa}>{d?.tramos.length ? <FotoRecorrido clave={`${d.clave}${f.clima ? '|clima' : ''}`} tramos={d.tramos} aire={f.clima ? CON_CLIMA : AIRE} tema={a.aj.tema} /> : la != null && <MapaVivo key={a.aj.tema} aca={[la, lo]} traza={f.viaje?.traza ?? []} activa={activa} />}<Velo /></div>}
+    {hayMapa && <div className="mapa-inicio" ref={mapa}>{d?.tramos.length ? <FotoRecorrido clave={`${d.clave}${conClima ? '|clima' : ''}`} tramos={d.tramos} aire={conClima ? CON_CLIMA : AIRE} tema={a.aj.tema} /> : la != null && <MapaVivo key={a.aj.tema} aca={[la, lo]} traza={f.viaje?.traza ?? []} activa={activa} />}<Velo /></div>}
     <Rollo barra alBajar={bajar}>
       <div className="estado"><Chapa tono={f.conectado ? 'var(--verde)' : 'var(--borde)'}>{f.conectado ? 'Android Auto' : 'Sin Android Auto'}</Chapa><button onClick={() => a.ir(3)}><ChapaObd f={f} /></button></div>
-      {f.clima && <ElClima c={f.clima} onClick={() => a.abrir('clima')} />}
+      {f.clima ? <ElClima c={f.clima} onClick={() => a.abrir('clima')} /> : porque && <button className="el-clima" aria-label="Clima" onClick={() => a.abrir('clima')}><Icono n="nube" t={26} style={{ color: 'var(--gris)' }} /><span className="explica" style={{ marginLeft: 10 }}>{porque}</span></button>}
       {/* Tocar el mapa del último día lo abre. */}
-      <div style={{ height: hayMapa ? `calc(clamp(300px, 52vh, 520px) - ${f.clima ? 126 : 78}px - var(--arriba))` : f.clima ? 20 : 'max(0px, calc(52px - var(--arriba)))' }} onClick={d ? () => a.abrir('dia', { ids: d.ids }) : undefined} />
+      <div style={{ height: hayMapa ? `calc(clamp(300px, 52vh, 520px) - ${conClima ? 126 : 78}px - var(--arriba))` : conClima ? 20 : 'max(0px, calc(52px - var(--arriba)))' }} onClick={d ? () => a.abrir('dia', { ids: d.ids }) : undefined} />
       <div className="adentro"><Panel f={f} u={d} activa={activa} /></div>
     </Rollo>
   </div>;

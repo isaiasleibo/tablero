@@ -41,13 +41,13 @@ export function Viajes({ f }) {
 const AIRE1 = { lados: 44, arriba: 128, abajo: 116 };
 function Primero({ d, vs }) {
   const a = usarAndar(), t = usarTrazos(vs);
-  return <button className="primero" onClick={() => a.abrir('dia', { ids: vs.map((v) => v.id) })}><FotoRecorrido clave={clave(vs)} tramos={t} aire={AIRE1} tema={a.aj.tema} paradas={lugares(vs)} /><Velo /><Titulo t="Viajes" />
+  return <button className={`primero ${a.abierto === vs[0].id ? 'abierto-dia' : ''}`} onClick={() => a.abrir('dia', { ids: vs.map((v) => v.id) })}><FotoRecorrido clave={clave(vs)} tramos={t} aire={AIRE1} tema={a.aj.tema} paradas={lugares(vs)} /><Velo /><Titulo t="Viajes" />
     <span className="bajo"><span className="crece"><span className="t-grande" style={{ display: 'block' }}>{d}</span><span className="explica">{cuantos(vs)}</span></span><span className="fin"><Numero u="km" tam={23}><Contando v={suma(vs, (v) => v.km)} dec={1} /></Numero><span className="explica">{gastado(vs)}</span></span></span></button>;
 }
 const AIRE2 = { lados: 14 };
 function UnDia({ d, vs }) {
   const a = usarAndar(), t = usarTrazos(vs);
-  return <button className="un-dia toca" onClick={() => a.abrir('dia', { ids: vs.map((v) => v.id) })}><span className="mini"><Dibujado tramos={t} aire={AIRE2} grosor={2.5} espera={60} /></span><span className="crece"><span className="t-medio" style={{ display: 'block' }}>{corto(d)}</span><span className="explica">{cuantos(vs)}</span></span><span className="fin"><Numero v={num(suma(vs, (v) => v.km), 1)} u="km" tam={19} /><span className="explica">{gastado(vs)}</span></span></button>;
+  return <button className={`un-dia toca ${a.abierto === vs[0].id ? 'abierto-dia' : ''}`} onClick={() => a.abrir('dia', { ids: vs.map((v) => v.id) })}><span className="mini"><Dibujado tramos={t} aire={AIRE2} grosor={2.5} espera={60} /></span><span className="crece"><span className="t-medio" style={{ display: 'block' }}>{corto(d)}</span><span className="explica">{cuantos(vs)}</span></span><span className="fin"><Numero v={num(suma(vs, (v) => v.km), 1)} u="km" tam={19} /><span className="explica">{gastado(vs)}</span></span></button>;
 }
 
 const AIRE3 = { lados: 44, arriba: 112, abajo: 118 };
@@ -93,7 +93,7 @@ export function UnViaje({ id }) {
   const a = usarAndar(), [borrar, pon] = useState(false), d = usarPedido(async () => (await tablero.dia({ ids: [id], tope: 1000 })).viajes, [id]);
   useEffect(() => { if (d?.length === 0) { a.volver(); a.avisar('Ese viaje ya no está'); } }, [d]);
   const v = d?.[0]?.viaje, ps = d?.[0]?.puntos ?? [], sirve = useMemo(() => d?.length && new Pelicula(d).sirve, [d]);
-  return <><ConMapa k={v ? clave([v]) : ''} viajes={d} titulo={v ? `${num(v.km, 1)} km` : ''} detalle={v ? `${dia(v.inicio)}, ${hora(v.inicio)} a ${hora(v.fin)}` : ''} alRepetir={sirve ? () => a.abrir('repetir', { ids: [id] }) : null} acciones={<Redonda icono="borrar" d="Borrar viaje" onClick={() => pon(true)} />}>
+  return <><ConMapa k={v ? clave([v]) : ''} viajes={d} titulo={v ? `${num(v.km, 1)} km` : ''} detalle={v ? `${dia(v.inicio)}, ${hora(v.inicio)} a ${hora(v.fin)}` : ''} alRepetir={sirve ? () => a.abrir('repetir', { ids: [id] }) : null} acciones={!a.panel && <Redonda icono="borrar" d="Borrar viaje" onClick={() => pon(true)} />}>
     {v && <>
       <Bloque linea={false}><Datos tam={24} l={[['Tiempo', duracion(v.fin - v.inicio)], ['En marcha', duracion(v.segMov * 1000)], ['Promedio', num(v.segMov > 0 ? (v.km / v.segMov) * 3600 : null), 'km/h'], ['Máxima', num(v.velMax), 'km/h'], ...(v.paradas?.length ? [['Paradas', String(v.paradas.length)], ['Parado', duracion(quieto(v))]] : [])]} /></Bloque>
       <Gasto litros={v.litros} km={v.km} costo={costo(v)} medido={!!v.medido} detalle={v.fuente ?? 'No hubo con qué calcularlo.'} />
@@ -101,11 +101,11 @@ export function UnViaje({ id }) {
       <Bloque><Encabezado t="Altura">{v.altMin != null && <Explica>sube {num(v.subida)} m, baja {num(v.bajada)} m</Explica>}</Encabezado><Curva datos={ps.map((p) => p[4])} color="var(--verde)" unidad="m" rango={50} izquierda={hora(v.inicio)} derecha={hora(v.fin)} /></Bloque>
       <MasDatos v={v} />
       <Linea />
-      <Lista titulo="Compartir" pie="Los tres traen el recorrido. Compartilos sólo con quien quieras que lo vea.">
+      {a.panel ? <Lista titulo="El registro"><Fila nombre={v.equipo ?? 'Un celu'} detalle={`Empezó ${{ AUTO: 'con Android Auto', OBD: 'con el OBD2', MANO: 'a mano', MOVIMIENTO: 'por movimiento' }[v.origen] ?? 'solo'}`} icono="celu" />{v.registro && <a className="fila toca" href={a.panel.urlRegistro(id)} download><Icono n="estado" t={25} /><span className="crece"><span style={{ display: 'block' }}>Bajar el registro completo</span><span className="explica">Cada segundo, y lo hablado con el OBD2</span></span></a>}</Lista> : <Lista titulo="Compartir" pie="Los tres traen el recorrido. Compartilos sólo con quien quieras que lo vea.">
         <Fila nombre="Registro completo" detalle="Todos los datos y lo hablado con el OBD2, para revisar un problema" icono="estado" onClick={() => a.hacer(() => tablero.compartirRegistroViaje({ id }))} />
         <Fila nombre="GPX" detalle="Para otras apps de mapas" icono="compartir" onClick={() => a.hacer(() => tablero.exportar({ id, formato: 'gpx' }))} />
         <Fila nombre="CSV" detalle="Para una planilla" icono="compartir" onClick={() => a.hacer(() => tablero.exportar({ id, formato: 'csv' }))} />
-      </Lista>
+      </Lista>}
     </>}
   </ConMapa>
   {borrar && <Pregunta titulo="¿Borrar este viaje?" texto="No se puede deshacer." si="Borrar" alNo={() => pon(false)} alSi={() => a.hacer(async () => { await tablero.borrarViaje({ id }); a.cambio(); a.volver(); a.avisar('Viaje borrado'); })} />}</>;

@@ -12,7 +12,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
@@ -46,7 +45,7 @@ object Nube {
     /** El servidor pidió confirmar antes de juntar dos cuentas. */
     class Juntar(m: String) : Exception(m)
     private fun pedir(m: String, ruta: String, cuerpo: ByteArray? = null, conLlave: Boolean = true, comprimido: Boolean = false): Respuesta {
-        val c = URL(servidor + ruta).openConnection() as HttpURLConnection
+        val c = Red.abrir(ctx, servidor + ruta)
         try {
             c.requestMethod = m; c.connectTimeout = 10_000; c.readTimeout = 30_000
             if (conLlave) c.setRequestProperty("Authorization", "Bearer ${p.getString("llave", "")}")

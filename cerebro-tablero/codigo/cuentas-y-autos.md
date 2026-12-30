@@ -15,7 +15,7 @@
 - El mismo auto cargado en dos celus se junta si comparte una huella, o si tiene el mismo nombre, combustible y tanque. Queda el de menor `uid`, para que los dos celus elijan el mismo.
 - **Graba uno solo** (`Nube.vivo`, `Nucleo.ceder`): con más de un celu, cada uno avisa cada 25 segundos. Si dos avisos seguidos están a menos de 400 metros, es el mismo viaje y se queda el que tiene Android Auto; si no, el del OBD2; si empatan, el primero. El otro guarda lo que grabó antes, suelta el adaptador y pregunta cada minuto si el que grababa sigue. En dos autos distintos siguen los dos.
 - **Conflictos**: dos viajes que se pisan más de un minuto (sin internet, por ejemplo). No cuentan hasta que la persona elige.
-- **Los registros completos** suben sólo con «Compartir mis registros», solos al terminar cada viaje. Es una llave de la cuenta, no del celu. Se ven en `/admin`.
+- **Los registros completos** suben sólo con «Compartir mis registros», solos al terminar cada viaje. Es una llave de la cuenta, no del celu. Se ven en el panel.
 - **También los de viajes que no quedan** (pedido de Isaías, 29/12/2026): `Registro.descartar` los aparta en `sueltos/` con el motivo (corto, no era mío, otro celu, repetido) y suben a la tabla `suelto`, que dura seis meses. Lo que se borra a propósito desde la lista de viajes se borra de todos lados, con su registro.
 - **Sin internet**, `NubeTrabajo` lo reintenta apenas vuelve, aunque la app esté cerrada.
 
@@ -24,3 +24,10 @@
 - **Está abierto a cualquiera** con cuenta de Google (pedido de Isaías, 29/12/2026), hasta 1.000 cuentas de 500 MB. Las páginas públicas están en `servidor/src/paginas.js`: **si cambia qué se guarda, a quién se le pide algo o cuánto duran las copias, hay que cambiar la política de privacidad**.
 - `servidor/`, en Node y SQLite. En `tablero.isaiasleibo.site`, puerto 4300, proceso `tablero-server`, datos en `/datos/tablero`.
 - Publicar: `git pull --ff-only` en `/projects/tablero` y `pm2 restart tablero-server`. Si cambió `servidor/package-lock.json`, antes `npm ci` en `servidor/`.
+
+## El panel (`/admin`)
+
+- **Son las mismas pantallas de la app** (3.6.0): `src/panel/` arma tres columnas (cuentas, la persona, el día) con `Viajes`, `ElDia`, `UnViaje`, `Repetir`, `MasDatos` y `Consumos`. Lo que en la app contesta Android, acá lo contesta `src/panel/puente.js` con el servidor. Isaías lo pidió así: ver todo como lo ve el usuario. Un cambio en la app cambia el panel.
+- Lo que en el panel no va (borrar, compartir, anotar la aguja) se saca con `a.panel`.
+- Los datos, en `servidor/src/panel.js`: todo de lectura. De quien no comparte sus registros se ven el nombre, el mail y los celus, y nada de sus viajes: lo dice la política de privacidad.
+- `npm run panel` lo arma en `servidor/panel` (no va a git). **Publicar: `./publicar-servidor.sh`**. Probar: `node pruebas/panel.mjs`, con el servidor de verdad y cuentas inventadas.

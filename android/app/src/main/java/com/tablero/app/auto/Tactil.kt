@@ -182,6 +182,7 @@ class VistaTactil(c: Context) : View(c) {
             "grabar" -> if (Nucleo.viaje != null) poner(Capa.TERMINAR) else Nucleo.empezar { postInvalidate() }
             "si" -> { poner(Capa.NADA); Nucleo.detener { postInvalidate() } }
             "rango" -> Nucleo.otroRango()
+            "clima" -> com.tablero.app.nucleo.Clima.ya()
             "despues" -> { despues = Nucleo.viaje?.id ?: 0; poner(Capa.NADA) }
             else -> if (id.startsWith("auto")) { Nucleo.viaje?.let { v -> Nucleo.confirmarViaje(v.id, true, id.drop(4).toLong()) }; despues = Nucleo.viaje?.id ?: 0; poner(Capa.NADA) } else Seccion.entries.getOrNull(id.drop(1).toIntOrNull() ?: -1)?.let { pasar(it, 0) }
         }

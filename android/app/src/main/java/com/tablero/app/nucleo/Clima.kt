@@ -1,10 +1,9 @@
 package com.tablero.app.nucleo
 
+import android.content.Context
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
 
 /** Cómo está el cielo, con el dibujo y el nombre. Los números son los de la Organización Meteorológica Mundial. */
@@ -26,33 +25,52 @@ class Tiempo(val leido: Long, val temp: Double, val sensacion: Double?, val ciel
 }
 
 /**
- * El clima de donde está el auto. Se pide cada 15 minutos, o antes si se anduvo mucho, y sólo con alguien mirando o un
- * viaje en marcha. Lo único que sale del celu es la zona: la ubicación redondeada a un kilómetro.
+ * El clima de donde está el auto. Se pide cada 10 minutos, o antes si se anduvo mucho, y sólo con la app a la vista, en el
+ * celu o en el auto. Lo único que sale del celu es la zona: la ubicación redondeada a un kilómetro.
  *
  * El cielo de ahora es el que mide el aeropuerto más cercano, si hay uno a mano: los pronósticos son calculados, y pueden
  * dar lluvia con el cielo despejado. Sin aeropuerto, y para lo que viene, vale lo que diga la mayoría de los modelos.
  */
 object Clima {
-    private const val CADA = 15 * 60_000L
+    private const val CADA = 10 * 60_000L
     /** Un dato viejo no se muestra. */
     private const val VENCE = 90 * 60_000L
+    private lateinit var ctx: Context
     @Volatile private var ultimo: Tiempo? = null
-    private var pedido = 0L; private var donde: Pair<Double, Double>? = null; @Volatile private var pidiendo = false; private var fallas = 0
+    @Volatile private var pedido = 0L; private var donde: Pair<Double, Double>? = null; @Volatile private var fallas = 0; @Volatile private var falla: String? = null; @Volatile private var sinLugar = true
+    /** Se está pidiendo ahora. */
+    @Volatile var pidiendo = false; private set
+    /** Cuándo llegó el último, en hora de verdad. */
+    @Volatile var hora = 0L; private set
     private val hilo = Executors.newSingleThreadExecutor()
     private fun ahora() = SystemClock.elapsedRealtime()
     fun actual(): Tiempo? = ultimo?.takeIf { ahora() - it.leido < VENCE }
 
-    /** Lo llama [Nucleo] una vez por segundo, con la ubicación. */
+    fun iniciar(c: Context) { ctx = c; Red.alVolver(c) { if (fallas > 0 || ultimo == null) { fallas = 0; pedido = 0 } } }
+    /** La persona tocó actualizar: sale ya, sin esperar el turno. */
+    fun ya() { fallas = 0; pedido = 0; falla = null }
+    /** Por qué no hay clima, o por qué no se pudo renovar. Null si está todo bien. */
+    fun porQue(): String? = when {
+        pidiendo -> "Buscando el clima…"
+        actual() != null && fallas == 0 -> null
+        ::ctx.isInitialized && !Red.hay(ctx) -> "Sin internet. Se actualiza solo cuando vuelve"
+        sinLugar -> "Esperando la ubicación del GPS"
+        falla != null -> "$falla. Vuelve a probar solo"
+        else -> "Buscando el clima…"
+    }
+
+    /** Lo llama [Nucleo] una vez por segundo con la app a la vista, en el celu o en el auto. */
     fun revisar(la: Double?, lo: Double?) {
+        sinLugar = la == null || lo == null
         if (la == null || lo == null || pidiendo) return
         val t = ahora(); val d = donde; val lejos = d != null && Math.hypot(la - d.first, (lo - d.second) * Math.cos(Math.toRadians(la))) * 111 > 10
-        // Si falla, se insiste cada vez más espaciado.
-        val espera = if (fallas > 0) minOf(60_000L shl (fallas - 1).coerceAtMost(4), CADA) else if (lejos) 4 * 60_000L else CADA
+        // Si falla, se insiste seguido: antes se espaciaba hasta 15 minutos, y volviendo de la montaña con señal seguía sin clima.
+        val espera = if (fallas > 0) minOf(15_000L shl (fallas - 1).coerceAtMost(2), 60_000L) else if (lejos) 4 * 60_000L else CADA
         if (pedido != 0L && t - pedido < espera) return
         pedido = t; pidiendo = true
         hilo.execute {
-            try { ultimo = pedir(la, lo); donde = la to lo; fallas = 0 }
-            catch (e: Exception) { fallas++; android.util.Log.i("Clima", "Sin clima: ${e.message}") }
+            try { ultimo = pedir(la, lo); donde = la to lo; if (fallas > 0) Registro.evento("Clima: volvió"); fallas = 0; falla = null; hora = System.currentTimeMillis() }
+            catch (e: Exception) { fallas++; falla = if (e is java.io.IOException) "No hay conexión con el servicio del clima" else "El servicio del clima ${e.message}"; if (fallas < 4) Registro.evento("Clima: ${e.javaClass.simpleName} ${e.message}, internet ${Red.hay(ctx)}"); android.util.Log.i("Clima", "Sin clima: ${e.message}") }
             finally { pidiendo = false }
         }
     }
@@ -60,7 +78,7 @@ object Clima {
     private const val MODELOS = "ecmwf_ifs025,gfs_seamless,icon_seamless,gem_seamless,meteofrance_seamless"
     private const val CERCA = 40.0
     private fun bajar(u: String, ms: Int): String {
-        val c = URL(u).openConnection() as HttpURLConnection
+        val c = Red.abrir(ctx, u)
         try { c.connectTimeout = ms; c.readTimeout = ms; if (c.responseCode !in 200..204) error("contestó ${c.responseCode}"); return c.inputStream.bufferedReader().readText() } finally { c.disconnect() }
     }
     private fun pedir(la: Double, lo: Double): Tiempo {

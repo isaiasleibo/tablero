@@ -80,6 +80,7 @@ class Pantalla(c: CarContext) : Screen(c), SurfaceCallback {
             fun color(si: Boolean) = if (si) ACENTO else CarColor.DEFAULT
             val arriba = ActionStrip.Builder()
             if (actual.conRango) arriba.addAction(boton().setTitle(Nucleo.textoRango()).setOnClickListener { otroRango() }.build())
+            else if (actual == Seccion.CLIMA) arriba.addAction(boton().setIcon(icono(R.drawable.ic_actualizar)).setOnClickListener { Clima.ya(); pintar() }.build())
             arriba.addAction(botonGrabar(graba))
                 .addAction(boton().setIcon(icono(if (actual.alCostado) R.drawable.ic_secciones else R.drawable.ic_secciones_lleno, color(!actual.alCostado))).setOnClickListener { screenManager.push(Mas(carContext, this)) }.build())
             val costado = ActionStrip.Builder()

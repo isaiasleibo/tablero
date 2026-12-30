@@ -124,6 +124,12 @@ class NucleoTest {
         val k = Tanque(88.0); repeat(1000) { k.sumar(88.0, 60.0, 0.0, 55.0, 1.0) }; assertEquals(100.0, k.tope, 0.0)
     }
 
+    @Test fun `de dónde salió el consumo`() {
+        val v = Viaje(1, 0, 1, false); assertNull(v.deDonde()); val m = Consumo(5.0, "OBD2, caudal de combustible", true); val e = Consumo(5.0, "OBD2, presión de admisión", false)
+        repeat(99) { v.litrosObd += 0.01; v.contar(m, 0.01) }; v.litrosObd += 0.01; v.contar(e, 0.01); assertEquals("el último segundo no manda", m.fuente to true, v.deDonde())
+        repeat(20) { v.litrosObd += 0.01; v.contar(e, 0.01) }; assertEquals(m.fuente to false, v.deDonde()); v.litrosObd += 5; assertNull("si Android la cerró en el medio, no se sabe", v.deDonde())
+    }
+
     @Test fun `una versión nueva`() {
         assertTrue(Version.mayor("3.10.0", "3.9.9")); assertTrue(Version.mayor("3.5.1", "3.5")); assertFalse(Version.mayor("3.5.0", "3.5")); assertFalse(Version.mayor("3.4.9", "3.5.0"))
         fun j(tag: String, url: String) = """{"tag_name":"$tag","body":"- Algo","assets":[{"browser_download_url":"https://github.com/isaiasleibo/tablero/releases/download/$tag/notas.txt"},{"browser_download_url":"$url"}]}"""

@@ -55,6 +55,8 @@ class TactilTest {
             tocar("s${Seccion.VIAJE.ordinal}")
             tocar("mas"); cuadro("mas"); tocar("volver"); assertEquals(Seccion.VIAJE, sec())
             tocar("mas"); tocar("s${Seccion.GRAFICOS.ordinal}"); assertEquals(Seccion.GRAFICOS, sec()); cuadro("graficos")
+            // El clima tiene su botón de actualizar, y al tocarlo pide de nuevo.
+            tocar("mas"); tocar("s${Seccion.CLIMA.ordinal}"); poner(Clima, "pedido", 99L); cuadro("clima"); tocar("clima"); assertEquals(0L, leer(Clima, "pedido")); val hay = leer(Clima, "ultimo"); poner(Clima, "ultimo", null); cuadro("clima_sin"); assertNotNull(Clima.porQue()); poner(Clima, "ultimo", hay); tocar("mas"); tocar("s${Seccion.GRAFICOS.ordinal}")
             val antes = n.ajustes.rango; tocar("rango"); assertNotEquals(antes, n.ajustes.rango)
             // Los de abajo pasan a ser el principal, uno por uno; y el principal lleva a su sección.
             fun zonas(): List<Dibujo.Zona> { return (leer(d, "zonas") as List<*>).map { it as Dibujo.Zona } }

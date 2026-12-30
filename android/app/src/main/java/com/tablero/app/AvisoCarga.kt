@@ -18,11 +18,11 @@ class AvisoCarga : BroadcastReceiver() {
 
         fun mostrar(c: Context, x: Cargado) {
             val m = c.getSystemService(NotificationManager::class.java)
-            m.createNotificationChannel(NotificationChannel("cargas", "Cargas de combustible", NotificationManager.IMPORTANCE_HIGH))
+            m.createNotificationChannel(NotificationChannel("nafta", "Cargas de combustible", NotificationManager.IMPORTANCE_LOW))
             val fijo = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             val unidad = if (Nucleo.auto?.combustible == "gnc") "m³" else "litros"
             val t = "El tanque pasó de ${x.antes.roundToInt()} % a ${x.despues.roundToInt()} %. Tocá para poner cuánto pagaste."
-            m.notify(ID, Notification.Builder(c, "cargas").setSmallIcon(R.drawable.ic_consumo).setContentTitle("¿Cargaste unos ${x.litros.roundToInt()} $unidad?").setContentText(t)
+            m.notify(ID, Notification.Builder(c, "nafta").setSmallIcon(R.drawable.ic_consumo).setContentTitle("¿Cargaste unos ${x.litros.roundToInt()} $unidad?").setContentText(t)
                 .setStyle(Notification.BigTextStyle().bigText(t)).setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(c, 4, Intent(c, VentanaCarga::class.java), fijo))
                 .addAction(Notification.Action.Builder(null, "No cargué", PendingIntent.getBroadcast(c, 6, Intent(c, AvisoCarga::class.java), fijo)).build()).build())

@@ -108,6 +108,16 @@ class InicioSoloTest {
         en { ol.prestar(false) }; val antes = oyen(); try { en { ol.prestar(true) }; assertEquals("sin los avisos, escucha", antes + 1, oyen()); avisa(true); en { ol.prestar(true) }; assertEquals(antes, oyen()); avisa(false); en { ol.prestar(true) }; assertEquals(antes + 1, oyen()); en { ol.prestar(false) }; assertEquals(antes, oyen()) } finally { avisa(false); en { ol.prestar(false) } }
     }
 
+    @Test fun `las preguntas no saltan en pantalla, y son una sola para todos los viajes`() {
+        val m = n.ctx.getSystemService(android.app.NotificationManager::class.java); m.cancelAll()
+        fun hay() = m.activeNotifications.filter { it.id != 1 }
+        fun titulo() = hay().single().notification.extras.getCharSequence("android.title").toString()
+        gps = 45.0; pasan(120); assertEquals(1, n.viaje!!.duda); assertTrue("andando no avisa", hay().isEmpty()); gps = 5.0; pasan(ESPERA); assertNull(n.viaje); assertEquals("¿Viajaste en tu auto?", titulo())
+        gps = 45.0; pasan(120); assertNotNull(n.viaje); gps = 5.0; pasan(ESPERA); assertEquals(2, n.dudas.size); assertEquals("2 viajes sin contestar", titulo())
+        n.confirmarViaje(n.dudas[0]["id"] as Long, true); en { }; assertEquals("¿Viajaste en tu auto?", titulo()); m.cancelAll(); val otra = n.dudas.single()["id"] as Long; en { poner("dudas", n.dudas); com.tablero.app.AvisoViaje.alDia(n.ctx, n.dudas) }; assertTrue("si la deslizó, no vuelve", hay().isEmpty())
+        n.confirmarViaje(otra, true); en { }; assertTrue(hay().isEmpty()); AvisoCarga.mostrar(n.ctx, Cargado(20.0, 80.0, 33.0, hora)); for (c in m.notificationChannels) assertTrue("${c.id} no puede saltar", c.importance <= android.app.NotificationManager.IMPORTANCE_LOW); m.cancelAll()
+    }
+
     @Test fun `el aviso de espera se puede ocultar, y grabando se ve siempre`() {
         assertTrue(n.conServicio()); n.ajustes.avisoEspera = false; assertFalse(n.conServicio()); assertTrue("la alarma sigue", n.hacenFalta()); gps = 45.0; pasan(12); assertNotNull(n.viaje); assertTrue(n.conServicio())
         assertEquals(8 * 60_000L, ReglasViaje.sinAndar(false, true, 2)); assertEquals(60_000L, ReglasViaje.sinAndar(true, true, 1)); assertEquals(600_000L, ReglasViaje.sinAndar(true, false, 10))

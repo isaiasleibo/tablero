@@ -15,22 +15,32 @@ class AvisoViaje : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) { Nucleo.iniciar(c); Nucleo.confirmarViaje(i.getLongExtra("id", 0), i.getBooleanExtra("si", false), i.getLongExtra("auto", -1).takeIf { it >= 0 }) }
 
     companion object {
+        private const val ID = 3
+        private const val CANAL = "pendientes"
         private fun numero(id: Long) = 1000 + (id % 10_000).toInt()
-        /** Con [fin], el viaje ya terminó. */
-        fun mostrar(c: Context, id: Long, inicio: Long, duda: Int, fin: Long? = null, km: Double = 0.0) {
-            val m = c.getSystemService(NotificationManager::class.java); val h = SimpleDateFormat("HH:mm", Locale.US); val autos = Nucleo.opciones(); val varios = autos.size > 1
-            m.createNotificationChannel(NotificationChannel("dudas", "Qué auto es", NotificationManager.IMPORTANCE_HIGH))
+
+        /**
+         * Una sola para todos los viajes sin contestar, y muda: no suena ni salta en la pantalla. Andando no se avisa nada:
+         * la pregunta está adentro de la app, y muchas se contestan solas (el OBD2, u otro celu que ya lo graba).
+         */
+        fun mostrar(c: Context, dudas: List<Map<String, Any?>>) {
+            val m = c.getSystemService(NotificationManager::class.java); if (dudas.isEmpty()) { m.cancel(ID); return }
+            m.createNotificationChannel(NotificationChannel(CANAL, "Viajes sin contestar", NotificationManager.IMPORTANCE_LOW))
+            val b = Notification.Builder(c, CANAL).setSmallIcon(R.drawable.ic_auto).setOnlyAlertOnce(true).setContentIntent(PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            if (dudas.size > 1) { m.notify(ID, b.setContentTitle("${dudas.size} viajes sin contestar").setContentText("Tocá para decir si fueron en tu auto.").build()); return }
+            val d = dudas[0]; val id = d["id"] as Long; val duda = (d["duda"] as Long).toInt(); val h = SimpleDateFormat("HH:mm", Locale.US); val autos = Nucleo.opciones(); val varios = autos.size > 1
             var n = 0
             fun accion(t: String, si: Boolean, auto: Long? = null) = Notification.Action.Builder(null, t, PendingIntent.getBroadcast(c, numero(id) * 10 + n++, Intent(c, AvisoViaje::class.java).putExtra("id", id).putExtra("si", si).apply { if (auto != null) putExtra("auto", auto) }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
-            val b = Notification.Builder(c, "dudas").setSmallIcon(R.drawable.ic_auto).setContentTitle(titulo(duda, varios, fin != null))
-                .setContentText(if (fin == null) "Lo estoy grabando igual. También podés contestar después." else "${"%.1f".format(km).replace('.', ',')} km, de ${h.format(Date(inicio))} a ${h.format(Date(fin))}. Si no contestás, queda pendiente.")
-                .setOnlyAlertOnce(true).setContentIntent(PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            b.setContentTitle(titulo(duda, varios, true)).setContentText("${"%.1f".format((d["km"] as? Number)?.toDouble() ?: 0.0).replace('.', ',')} km, de ${h.format(Date(d["inicio"] as Long))} a ${h.format(Date(d["fin"] as Long))}. Si no contestás, queda pendiente.")
             // Android muestra hasta tres botones: con más autos, el resto se elige adentro de la app.
             if (varios) autos.take(if (duda == Viaje.ES_MIO) 2 else 3).forEach { b.addAction(accion(it.nombre, true, it.id)) } else b.addAction(accion("Sí, en mi auto", true))
             if (duda == Viaje.ES_MIO) b.addAction(accion("No", false))
-            m.notify(numero(id), b.build())
+            m.notify(ID, b.build())
         }
+        /** Cambiaron los pendientes: se corrige la que esté a la vista. Si la deslizaron, no vuelve. */
+        fun alDia(c: Context, dudas: List<Map<String, Any?>>) { if (c.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == ID }) mostrar(c, dudas) }
+        /** Hasta la 3.8.2 estos dos saltaban en la pantalla. A un canal ya creado no se le puede confiar el cambio: se sacan y hay otros. */
+        fun sacarViejos(c: Context) = c.getSystemService(NotificationManager::class.java).run { deleteNotificationChannel("dudas"); deleteNotificationChannel("cargas") }
         fun titulo(duda: Int, varios: Boolean, termino: Boolean) = when { duda == Viaje.CUAL || varios -> if (termino) "¿En qué auto viajaste?" else "¿En qué auto vas?"; termino -> "¿Viajaste en tu auto?"; else -> "¿Estás viajando en tu auto?" }
-        fun sacar(c: Context, id: Long) = c.getSystemService(NotificationManager::class.java).cancel(numero(id))
     }
 }

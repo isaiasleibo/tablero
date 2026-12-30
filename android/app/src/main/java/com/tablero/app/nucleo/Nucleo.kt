@@ -17,6 +17,8 @@ enum class Origen(val texto: String) { AUTO("Android Auto"), OBD("el OBD2"), MOV
 class Viaje(val id: Long, val inicio: Long, @Volatile var auto: Long, @Volatile var simulado: Boolean, val origen: Origen = Origen.AUTO, @Volatile var duda: Int = SEGURO) {
     /** Cuándo se preguntó qué auto es: primero se le da un rato para que se identifique solo. */
     @Volatile var pregunto = false
+    /** El adaptador puede cortarse muchas veces: se avisa una por viaje. */
+    @Volatile var avisoObd = false
     /** La persona lo empezó a mano aunque otro celu ya estaba grabando: no se cede. */
     @Volatile var insiste = false
     /** Cuándo se avisó por última vez que se está grabando. */
@@ -92,7 +94,8 @@ object Nucleo {
     private var tMotor = 0L; private var rapido = 0
     /** Cuándo se frenó un viaje a mano, y hasta cuándo no preguntar por movimiento porque dijo que no era su auto. */
     private var tFrenado = 0L; private var callado = 0L
-    @Volatile var dudas: List<Map<String, Any?>> = emptyList(); private set
+    @Volatile var dudas: List<Map<String, Any?>> = emptyList()
+        private set(v) { field = v; com.tablero.app.AvisoViaje.alDia(ctx, v) }
 
     @Volatile var viaje: Viaje? = null; private set
     @Volatile var auto: Auto? = null; private set
@@ -344,9 +347,9 @@ object Nucleo {
     /** Contesta «¿era tu auto?», con el viaje en marcha o ya terminado. */
     fun confirmarViaje(id: Long, si: Boolean, cual: Long? = null) = h.post { confirmar(id, si, cual) }
     /** Apareció Android Auto o el motor: no hace falta preguntar si es suyo. Si tiene varios, puede faltar cuál. */
-    private fun esMio(v: Viaje) { if (v.duda == Viaje.ES_MIO) { if (base.autos().size > 1) { v.duda = Viaje.CUAL; base.actualizarViaje(v.id, ContentValues().apply { put("duda", Viaje.CUAL) }); com.tablero.app.AvisoViaje.sacar(ctx, v.id); leerNiveles(); resolverAuto() } else confirmar(v.id, true, null) } }
+    private fun esMio(v: Viaje) { if (v.duda == Viaje.ES_MIO) { if (base.autos().size > 1) { v.duda = Viaje.CUAL; base.actualizarViaje(v.id, ContentValues().apply { put("duda", Viaje.CUAL) }); leerNiveles(); resolverAuto() } else confirmar(v.id, true, null) } }
     private fun confirmar(id: Long, si: Boolean, cual: Long?) {
-        com.tablero.app.AvisoViaje.sacar(ctx, id); val v = viaje?.takeIf { it.id == id }; val m = base.viaje(id) ?: return
+        val v = viaje?.takeIf { it.id == id }; val m = base.viaje(id) ?: return
         if (((v?.duda ?: (m["duda"] as? Long)?.toInt()) ?: 0) == 0) return
         val a = cual ?: base.autos().let { l -> if (l.size == 1) l[0].id else m["auto"] as Long }
         // Aprende: la próxima vez que se vean estas huellas, ya se sabe qué auto es.
@@ -368,7 +371,7 @@ object Nucleo {
     /** Ese viaje ya lo grabó otro celu: se descarta sin preguntar. */
     fun repetido(id: Long, otro: String) = h.post {
         if (viaje?.id == id || ((base.viaje(id) ?: return@post)["duda"] as? Long ?: 0L) == 0L) return@post
-        android.util.Log.i("Nucleo", "El viaje $id ya lo grabó $otro"); com.tablero.app.AvisoViaje.sacar(ctx, id); Registro.descartar(ctx, id, base, "otro-celu"); base.borrarViaje(id)
+        android.util.Log.i("Nucleo", "El viaje $id ya lo grabó $otro"); Registro.descartar(ctx, id, base, "otro-celu"); base.borrarViaje(id)
         dudas = base.dudas(); com.tablero.app.celu.Puente.avisarCambio()
     }
 
@@ -398,7 +401,7 @@ object Nucleo {
         Registro.evento("OBD2 ${e.texto.lowercase()}: $detalle")
         h.post {
             if (e == EstadoObd.CONECTADO) { huboObd = true; ver(Huellas.CHASIS, obd.vin); if (!emulador) ajustes.p.edit().putInt("obdForma", obd.preferida).apply() }
-            else if (huboObd && e == EstadoObd.DESCONECTADO) { huboObd = false; /* Con el motor apagado no se cortó nada: la camioneta duerme sus centralitas. */ if (viaje != null && motor && detalle != "Apagado") avisar("Se cortó el OBD2. Sigo grabando sin él.") }
+            else if (huboObd && e == EstadoObd.DESCONECTADO) { huboObd = false; /* Con el motor apagado no se cortó nada: la camioneta duerme sus centralitas. */ if (viaje?.avisoObd == false && motor && detalle != "Apagado") { viaje?.avisoObd = true; avisar("Se cortó el OBD2. Sigo grabando sin él.") } }
         }
     }
 
@@ -535,7 +538,7 @@ object Nucleo {
         val v = Viaje(base.abrirViaje(a.id, t, simulado), t, a.id, simulado, origen, duda); v.huboAuto = conectado || motor
         base.actualizarViaje(v.id, ContentValues().apply { put("origen", origen.name); put("duda", duda); put("huellas", vistas.joinToString(" ")) })
         viaje = v; if (duda == Viaje.CUAL) { ajustes.olvidarNivel("duda"); leerNiveles() }; hueleObd = 0; hueleGps = 0
-        Registro.abrir(v.id, obd.registro()); Registro.evento("El viaje empezó por ${origen.texto}"); if (duda == Viaje.ES_MIO) com.tablero.app.AvisoViaje.mostrar(ctx, v.id, t, duda)
+        Registro.abrir(v.id, obd.registro()); Registro.evento("El viaje empezó por ${origen.texto}")
         paradoAMano = false; terminoSolo = false; ultimoPunto = 0; lugares.olvidar(); sensores.ultimoRumbo = null
         acomodar(); Servicio.actualizar()
     }
@@ -560,7 +563,7 @@ object Nucleo {
             avisar("No se guardó: hiciste menos de 500 m")
         }
         vistas.clear(); Nube.dejo(); Nube.pronto()
-        if (v.duda != Viaje.SEGURO) { leerNiveles(); if (guarda) com.tablero.app.AvisoViaje.mostrar(ctx, v.id, v.inicio, v.duda, fin, v.km) else com.tablero.app.AvisoViaje.sacar(ctx, v.id); dudas = base.dudas() }
+        if (v.duda != Viaje.SEGURO) { leerNiveles(); dudas = base.dudas(); if (guarda) com.tablero.app.AvisoViaje.mostrar(ctx, dudas) }
         bajarAndado(); recalcularCargas()
         acomodar(); Servicio.actualizar()
         return guarda
@@ -700,7 +703,7 @@ object Nucleo {
     /** Cuánto se espera a que el auto se identifique antes de preguntar: el OBD2 tarda en conectar. */
     const val ESPERA_AUTO = 45_000L
     private fun grabar(v: Viaje, ahora: Long, dt: Double, vel: Double?, km: Double, alt: Double?) {
-        if (v.duda == Viaje.CUAL && !v.pregunto && ahora - v.inicio > ESPERA_AUTO) { v.pregunto = true; com.tablero.app.AvisoViaje.mostrar(ctx, v.id, v.inicio, v.duda) }
+        if (v.duda == Viaje.CUAL && !v.pregunto && ahora - v.inicio > ESPERA_AUTO) v.pregunto = true
         v.km += km
         avisarQueGraba(v, SystemClock.elapsedRealtime())
         if ((vel ?: 0.0) > 1.5) { v.segMov += dt; v.ultimoMov = ahora; terminoSolo = false }
@@ -739,7 +742,7 @@ object Nucleo {
         v.tVivo = t; Nube.vivo(v, datos.valor(Clave.LATITUD), datos.valor(Clave.LONGITUD)) { manda, otro, desde -> if (!manda) h.post { if (viaje === v) ceder(v, otro ?: "otro celu", desde) } }
     }
     private fun ceder(v: Viaje, otro: String, desde: Long) {
-        Registro.evento("Graba $otro: este celu deja de grabar"); bajarPuntos(); viaje = null; ajustes.corte = null; Registro.cerrar(); vistas.clear(); com.tablero.app.AvisoViaje.sacar(ctx, v.id)
+        Registro.evento("Graba $otro: este celu deja de grabar"); bajarPuntos(); viaje = null; ajustes.corte = null; Registro.cerrar(); vistas.clear()
         // Lo de antes de que empezara el otro es de este celu; lo demás ya lo tiene el otro.
         if (v.duda != Viaje.SEGURO || !recortar(v.id, desde)) { Registro.descartar(ctx, v.id, base, "otro-celu"); base.borrarViaje(v.id) }
         // Lo que se sumó desde entonces lo cuenta el otro.

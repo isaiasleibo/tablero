@@ -149,6 +149,14 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
     fun sumarAndado(auto: Long, t: Long, km: Double, kmObd: Double, litrosObd: Double, viaje: String? = null) {
         writableDatabase.insert("andado", null, ContentValues().apply { put("auto", auto); put("viaje", viaje); put("t", t); put("km", km); put("kmObd", kmObd); put("litrosObd", litrosObd) })
     }
+    /** El viaje era de otro auto: sus km y sus litros cuentan para ése. Los de este celu se anotaron por minuto, sin decir de qué viaje: se restan de uno y se suman al otro. */
+    fun pasarAndado(m: Map<String, Any?>, a: Long) {
+        val de = m["auto"] as Long; if (de == a) return; val uid = m["uid"] as? String
+        if (writableDatabase.update("andado", ContentValues().apply { put("auto", a) }, "viaje=?", arrayOf(uid ?: "")) > 0) return
+        fun d(k: String) = (m[k] as? Number)?.toDouble() ?: 0.0
+        val t = m["fin"] as? Long ?: return
+        sumarAndado(de, t, -d("km"), -d("kmObd"), -d("litrosObd")); sumarAndado(a, t, d("km"), d("kmObd"), d("litrosObd"))
+    }
     /** Km y litros medidos con el OBD2 desde una fecha. */
     fun medido(auto: Long, desde: Long, hasta: Long = Long.MAX_VALUE): Pair<Double, Double> = readableDatabase.rawQuery("SELECT sum(kmObd) a, sum(litrosObd) b FROM andado WHERE auto=? AND t>? AND t<=?", arrayOf("$auto", "$desde", "$hasta")).lista { (it.d("a") ?: 0.0) to (it.d("b") ?: 0.0) }.first()
     fun andado(auto: Long, desde: Long, hasta: Long): Double =

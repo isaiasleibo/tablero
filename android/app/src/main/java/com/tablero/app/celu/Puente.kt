@@ -83,7 +83,7 @@ class Puente : Plugin() {
                 js("id" to v.id, "inicio" to v.inicio, "km" to v.km, "velMax" to v.velMax, "consumo" to js(n.consumoViaje(v)), "origen" to v.origen.name, "duda" to v.duda, "cierraEn" to n.faltaParaCerrar(), "puntos" to t.size,
                     "traza" to if (c.larga("viaje") == v.id && c.larga("puntos") == t.size.toLong()) null else lista(t.map { lista(it.toList()) })) },
             "desnivel" to if (ds.min == null) JSObject() else js("min" to ds.min, "max" to ds.max, "subida" to ds.subida, "bajada" to ds.bajada),
-            "recarga" to n.ajustes.recarga?.let { js("litros" to it.litros, "antes" to it.antes, "despues" to it.despues, "hora" to it.hora, "lleno" to it.lleno) },
+            "recarga" to n.ajustes.recarga?.let { js("litros" to it.litros, "antes" to it.antes, "despues" to it.despues, "hora" to it.hora, "lleno" to it.lleno, "auto" to n.ajustes.recargaAuto.takeIf { x -> x > 0 }) },
             "clima" to Clima.actual()?.let { t -> js("leido" to t.leido, "temp" to t.temp, "sensacion" to t.sensacion, "icono" to t.icono, "cielo" to t.cielo?.nombre, "viento" to t.viento, "rafagas" to t.rafagas, "humedad" to t.humedad, "fuente" to t.fuente, "lluvia" to t.lluviaDesde(System.currentTimeMillis())?.let { js("t" to it.t, "cielo" to it.cielo?.nombre) },
                 "horas" to lista(t.horas.map { js("t" to it.t, "temp" to it.temp, "lluvia" to it.lluvia, "icono" to it.icono) }), "dias" to lista(t.dias.map { js("t" to it.t, "max" to it.max, "min" to it.min, "lluvia" to it.lluvia, "icono" to it.cielo?.icono, "cielo" to it.cielo?.nombre) })) },
             "climaEs" to js("pidiendo" to Clima.pidiendo, "porque" to Clima.porQue(), "hora" to Clima.hora.takeIf { it > 0 }),
@@ -100,11 +100,11 @@ class Puente : Plugin() {
     /* ---------- viajes ---------- */
 
     private val CAMPOS = listOf("id", "inicio", "fin", "km", "segMov", "velMax", "litros", "precio", "medido", "fuente", "altMin", "altMax", "subida", "bajada", "simulado")
-    private fun viajeJs(m: Map<String, Any?>) = js(CAMPOS.associateWith { if (it == "fin") m[it] ?: m["inicio"] else m[it] } + ("paradas" to lista(n.base.paradas(m).map { js("desde" to it.desde, "hasta" to it.hasta, "lat" to it.lat, "lon" to it.lon) })))
+    private fun viajeJs(m: Map<String, Any?>, autos: Map<Long, String> = n.base.autos().associate { it.id to it.nombre }) = js(CAMPOS.associateWith { if (it == "fin") m[it] ?: m["inicio"] else m[it] } + ("paradas" to lista(n.base.paradas(m).map { js("desde" to it.desde, "hasta" to it.hasta, "lat" to it.lat, "lon" to it.lon) })) + ("auto" to m["auto"]) + ("autoNombre" to autos[m["auto"]]))
     @PluginMethod fun empezar(c: PluginCall) { n.empezar { c.resolve() } }
     @PluginMethod fun detener(c: PluginCall) { n.detener { c.resolve(js("guardado" to it)) } }
-    /** Los de todos los autos no: los del que está en uso. Los que se pisan con otro esperan a que la persona elija. */
-    @PluginMethod fun viajes(c: PluginCall) = fondo(c) { val no = Nube.conflictos.flatMapTo(HashSet()) { listOf(it.first, it.second) }; js("viajes" to lista(n.base.viajes(n.auto?.id).filter { it["uid"] !in no }.map(::viajeJs))) }
+    /** Los de un auto, o los de todos. Los que se pisan con otro esperan a que la persona elija. */
+    @PluginMethod fun viajes(c: PluginCall) = fondo(c) { val no = Nube.conflictos.flatMapTo(HashSet()) { listOf(it.first, it.second) }; val de = n.base.autos().associate { it.id to it.nombre }; js("viajes" to lista(n.base.viajes(c.larga("auto")).filter { it["uid"] !in no }.map { viajeJs(it, de) })) }
     /** El dibujo de cada viaje, para las listas: [lat, lon]. */
     @PluginMethod fun trazos(c: PluginCall) = fondo(c) { js("trazos" to lista(c.ids().map { id -> lista(n.base.recorrido(id, 160).map { lista(it.toList()) }) })) }
     /** Los viajes de un día, del primero al último: [hora, lat, lon, velocidad, altura]. Entre todos, no más de `tope` puntos; el archivo exportado los lleva todos. */
@@ -136,6 +136,8 @@ class Puente : Plugin() {
         val h = n.base.huellas().entries.groupBy({ it.value }) { Huellas.tipo(it.key) }
         js("autos" to lista(n.opciones().sortedBy { it.id }.map { a -> js(a).put("reconoce", lista(Huellas.ORDEN.filter { it in h[a.id].orEmpty() }.map { Huellas.NOMBRES.getValue(it) }.distinct())) }))
     }
+    /** El viaje se había anotado en otro auto. */
+    @PluginMethod fun cambiarAuto(c: PluginCall) = fondo(c) { val a = c.larga("auto")!!; if (n.base.autos().none { it.id == a }) throw Aviso("Ese auto ya no está."); n.cambiarAuto(c.larga("id")!!, a) }
     @PluginMethod fun preferirAuto(c: PluginCall) = fondo(c) { n.base.preferir(c.larga("id")); Nube.pronto() }
     /** Vender el auto y poner el adaptador en otro: que deje de reconocerlo. */
     @PluginMethod fun olvidarAuto(c: PluginCall) = fondo(c) { n.base.olvidarHuellas(c.larga("id")!!) }
@@ -151,13 +153,13 @@ class Puente : Plugin() {
     @PluginMethod fun borrarAuto(c: PluginCall) = nucleo(c) { sinViaje(); n.base.borrarAuto(c.larga("id")!!); n.releerAuto(); Nube.pronto() }
 
     @PluginMethod fun cargas(c: PluginCall) = fondo(c) {
-        val a = n.auto; val cs = a?.let { n.base.cargas(it.id) } ?: emptyList(); val tr = if (a == null) emptyList() else Cargas.tramos(cs) { d, h -> n.base.andado(a.id, d, h) }
-        js("cargas" to lista(cs.map { js("id" to it.id, "hora" to it.hora, "litros" to it.litros, "precio" to it.precio, "lleno" to it.lleno, "odometro" to it.odometro) }), "tramos" to js(tr.associate { "${it.hasta.id}" to it.l100 }), "promedio" to js(Cargas.promedio(tr)))
+        val a = c.larga("auto")?.let { id -> n.base.autos().firstOrNull { it.id == id } } ?: n.auto; val cs = a?.let { n.base.cargas(it.id) } ?: emptyList(); val tr = if (a == null) emptyList() else Cargas.tramos(cs) { d, h -> n.base.andado(a.id, d, h) }
+        js("cargas" to lista(cs.map { js("id" to it.id, "hora" to it.hora, "litros" to it.litros, "precio" to it.precio, "lleno" to it.lleno, "odometro" to it.odometro) }), "tramos" to js(tr.associate { "${it.hasta.id}" to it.l100 }), "promedio" to js(Cargas.promedio(tr)), "auto" to a?.let(::js), "enUso" to (a != null && a.id == n.auto?.id), "estimado" to js(a?.let { n.promedioDe(it.id) }), "ultimo" to a?.let { n.ultimoNivel(it.id) }?.let { js("nivel" to it.first, "hora" to it.second) })
     }
     @PluginMethod fun guardarCarga(c: PluginCall) = fondo(c) {
-        val a = n.auto ?: throw Aviso("Primero cargá los datos del auto."); val litros = c.num("litros")?.takeIf { it > 0 && it < 500 } ?: throw Aviso("Revisá los litros."); val id = c.larga("id")
-        n.base.guardarCarga(id, ContentValues().apply { put("auto", a.id); put("t", c.larga("hora") ?: System.currentTimeMillis()); put("litros", litros); put("precio", c.num("precio")?.takeIf { it > 0 }); put("lleno", if (c.getBoolean("lleno", false)!!) 1 else 0); put("odometro", c.num("odometro")?.takeIf { it > 0 }) })
-        nucleo(c) { if (id == null) n.descartarRecarga(); n.recalcularCargas(); avisarCambio() }; Despues
+        val id0 = c.larga("auto"); val a = n.base.autos().firstOrNull { it.id == id0 } ?: n.auto ?: throw Aviso("Primero cargá los datos del auto."); val litros = c.num("litros")?.takeIf { it > 0 && it < 500 } ?: throw Aviso("Revisá los litros."); val id = c.larga("id")
+        n.base.guardarCarga(id, ContentValues().apply { if (id == null || id0 != null) put("auto", a.id); put("t", c.larga("hora") ?: System.currentTimeMillis()); put("litros", litros); put("precio", c.num("precio")?.takeIf { it > 0 }); put("lleno", if (c.getBoolean("lleno", false)!!) 1 else 0); put("odometro", c.num("odometro")?.takeIf { it > 0 }) })
+        nucleo(c) { if (id == null && (n.ajustes.recargaAuto == a.id || n.ajustes.recargaAuto == 0L)) n.descartarRecarga(); n.recalcularCargas(); avisarCambio() }; Despues
     }
     @PluginMethod fun borrarCarga(c: PluginCall) = fondo(c) { n.base.borrarCarga(c.larga("id")!!); nucleo(c) { n.recalcularCargas(); avisarCambio() }; Despues }
     @PluginMethod fun noCargue(c: PluginCall) = c.probar { n.descartarRecarga() }

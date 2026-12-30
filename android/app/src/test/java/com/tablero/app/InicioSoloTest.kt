@@ -112,6 +112,12 @@ class InicioSoloTest {
     private fun salir() { gps = 50.0; rpm = 1500.0; pasan(60) }
     private fun llegar() { gps = 0.0; rpm = null; pasan(330); assertNull(n.viaje) }
 
+    @Test fun `un viaje pasa a otro auto con sus km y su consumo`() {
+        val a = n.auto!!.id; val b = otro("Etios"); ver(Huellas.CHASIS, "C1"); en { n.base.ponerHuella(Huellas.de(Huellas.CHASIS, "C1")!!, a) }; salir(); llegar(); val v = n.base.viajes(a).single(); val km = v["km"] as Double; assertTrue(n.base.viajes(b).isEmpty()); assertEquals(km, n.base.andado(a, 0, Long.MAX_VALUE), 0.05)
+        n.cambiarAuto(v["id"] as Long, b); en { }; assertTrue(n.base.viajes(a).isEmpty()); assertEquals(1, n.base.viajes(b).size); assertEquals(1, n.base.viajes(null).size); assertEquals(0.0, n.base.andado(a, 0, Long.MAX_VALUE), 0.05); assertEquals(km, n.base.andado(b, 0, Long.MAX_VALUE), 0.05)
+        assertEquals("sigue en uso el mismo", a, n.auto!!.id); en { n.ajustes.guardarTanque("$b", 40.0) }; assertEquals(40.0, n.ultimoNivel(b)!!.first, 0.01); assertNull("sin viajes no se sabe cuándo", n.ultimoNivel(a))
+    }
+
     @Test fun `con un solo auto nunca pregunta`() { ver(Huellas.CHASIS, "CHASIS1"); salir(); assertEquals(0, n.viaje!!.duda); llegar(); assertEquals(1, n.base.huellas().size); assertTrue(n.dudas.isEmpty()) }
 
     @Test fun `con dos autos pregunta una vez, y después los reconoce`() {

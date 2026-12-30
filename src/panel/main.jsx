@@ -8,7 +8,7 @@ import { Andar, Bloque, Boton, Datos, Encabezado, Explica, Fila, Icono, Linea, L
 import { Encima } from '../encima.jsx';
 import { ElDia, Repetir, UnViaje, Viajes } from '../Viajes.jsx';
 import { Consumos } from '../Consumo.jsx';
-import { pedir, promedio, urlRegistro, urlSuelto, usar } from './puente.js';
+import { pedir, urlRegistro, urlSuelto, usar } from './puente.js';
 
 const ENCIMA = { dia: ElDia, viaje: UnViaje, repetir: Repetir }, ancha = () => matchMedia('(min-width: 1000px)').matches;
 const peso = (n) => (n > 1e9 ? `${num(n / 1e9, 1)} GB` : n > 1e6 ? `${num(n / 1e6, 1)} MB` : `${num(n / 1e3)} KB`);
@@ -16,12 +16,15 @@ const hace = (t) => { const m = (Date.now() - t) / 60000; return !t ? 'Nunca' : 
 const TONOS = ['#2EC4D6', '#B3A3FF', '#4FD07A', '#FFB84D', '#6DB4FF', '#FF7A70'], tono = (id) => TONOS[parseInt(id.slice(0, 6), 16) % TONOS.length];
 const Cara = ({ c, t = 44 }) => <span className="cara" style={{ '--c': tono(c.id), width: t, height: t, fontSize: t * 0.42 }}>{c.nombre[0]?.toUpperCase()}</span>;
 
+const GoogleG = () => <svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24s.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg>;
+
+/** El botón de Google lo dibuja Google, chico y con su propio estilo. Se ve el nuestro, y el de ellos va encima, transparente: es el que recibe el toque. */
 function Entrar({ google, clave }) {
   const r = useRef(null), [e, pon] = useState(''), [va, ponVa] = useState(false), [ve, ver] = useState(false);
   const entrar = async (x) => { ponVa(true); pon(''); try { await pedir('entrar', { method: 'POST', body: JSON.stringify(x) }); location.reload(); } catch (z) { pon(z.message); ponVa(false); } };
   useEffect(() => {
     if (!google) return; const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client';
-    s.onload = () => { window.google.accounts.id.initialize({ client_id: google, callback: (x) => entrar({ token: x.credential }) }); window.google.accounts.id.renderButton(r.current, { theme: document.documentElement.dataset.tema === 'claro' ? 'outline' : 'filled_black', size: 'large', shape: 'rectangular', logo_alignment: 'center', width: Math.min(340, innerWidth - 48), locale: 'es' }); };
+    s.onload = () => { window.google.accounts.id.initialize({ client_id: google, callback: (x) => entrar({ token: x.credential }) }); window.google.accounts.id.renderButton(r.current, { size: 'large', width: Math.min(340, innerWidth - 48), locale: 'es' }); };
     document.head.append(s);
   }, []);
   return <main className="entrar"><div className="entrar-caja"><Icono n="tablero" t={60} style={{ color: 'var(--turquesa)', margin: '0 auto' }} /><h1 className="t-enorme">Tablero</h1>
@@ -29,7 +32,7 @@ function Entrar({ google, clave }) {
       <label className="campo"><span className="caja"><span className="etiqueta">Usuario</span><span className="renglon"><input name="usuario" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck="false" required autoFocus /></span></span></label>
       <label className="campo"><span className="caja"><span className="etiqueta">Contraseña</span><span className="renglon"><input name="clave" type={ve ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" required /><button type="button" className="t-chico gris" onClick={() => ver(!ve)}>{ve ? 'Ocultar' : 'Ver'}</button></span></span></label>
       {e && <p className="mal" role="alert">{e}</p>}<Boton disabled={va}>{va ? 'Entrando…' : 'Entrar'}</Boton></form>}
-    {clave && google && <div className="o"><span>o</span></div>}{google && <div className="con-google" ref={r} />}{!clave && e && <p className="mal" role="alert">{e}</p>}{!clave && !google && <Explica>Falta configurar cómo se entra.</Explica>}</div></main>;
+    {clave && google && <div className="o"><span>o</span></div>}{google && <div className="con-google"><span className="boton suave" aria-hidden="true"><GoogleG />Entrar con Google</span><div className="el-de-google" ref={r} /></div>}{!clave && e && <p className="mal" role="alert">{e}</p>}{!clave && !google && <Explica>Falta configurar cómo se entra.</Explica>}</div></main>;
 }
 
 /** Quiénes hay. El que anduvo último, primero. */
@@ -54,13 +57,10 @@ function Resumen({ cs, total, alElegir }) {
 
 const PARTES = ['Viajes', 'Consumo', 'Autos', 'Registros'];
 function Persona({ c, d, aBase, alVolver }) {
-  const [parte, pon] = useState(0), [auto, ponAuto] = useState(null), [nivel, ponNivel] = useState(null); usar(d, auto);
-  const ult = d.viajes.find((v) => !auto || v.auto === auto);
-  // Lo último que se supo del tanque: con lo que terminó el último viaje.
-  useEffect(() => { ponNivel(null); if (!ult) return; let vivo = true; pedir(`api/${d.id}/detalle/${ult.id}`).then((x) => vivo && ponNivel(x.datos?.nivel ? { nivel: { v: x.datos.nivel.fin, f: 'OBD' }, ...(x.datos.autonomia && { autonomia: { v: x.datos.autonomia.fin, f: 'CALCULO' } }) } : null)).catch(() => {}); return () => { vivo = false; }; }, [ult?.id]);
-  const a = useMemo(() => ({ ...aBase, cambios: auto ?? '' }), [aBase, auto]), elAuto = d.autos.find((x) => x.id === (auto ?? ult?.auto)) ?? d.autos[0] ?? null, f = { datos: nivel ?? {}, viaje: null, auto: elAuto, promedio: promedio(), instantaneo: null, hora: Date.now(), simulado: false, nube: {} };
+  const [parte, pon] = useState(0); usar(d);
+  const a = useMemo(() => ({ ...aBase, cambios: d.id }), [aBase, d.id]), f = { datos: {}, viaje: null, auto: null, promedio: null, instantaneo: null, hora: Date.now(), simulado: false, nube: {} };
   return <section className="persona"><header className="de-quien"><span className="solo-angosta"><Redonda icono="antes" d="Volver" onClick={alVolver} /></span><Cara c={c} t={52} /><span className="crece"><h1 className="t-grande">{c.nombre}</h1><span className="explica">{c.mails.join(', ')}</span></span></header>
-    <div className="elige"><Opciones l={PARTES} cual={parte} onCambio={pon} />{d.autos.length > 1 && parte < 2 && <Opciones l={['Todos', ...d.autos.map((x) => x.nombre)]} cual={auto ? d.autos.findIndex((x) => x.id === auto) + 1 : 0} onCambio={(i) => ponAuto(i ? d.autos[i - 1].id : null)} />}</div>
+    <div className="elige"><Opciones l={PARTES} cual={parte} onCambio={pon} /></div>
     <Andar.Provider value={a}><div className="parte-panel" key={parte}>
       {parte === 0 && <Viajes f={f} />}
       {parte === 1 && <Rollo><div className="adentro"><Consumos f={f} /></div></Rollo>}

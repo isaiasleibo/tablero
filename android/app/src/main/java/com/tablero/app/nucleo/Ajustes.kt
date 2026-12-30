@@ -25,6 +25,8 @@ class Ajustes(ctx: Context) {
     var avisarCarga get() = b("avisarCarga", true); set(v) = pon("avisarCarga", v)
     /** La carga detectada que todavía no se confirmó. */
     var recarga get() = Cargado.de(p.getString("recarga", null)); set(v) = p.edit { putString("recarga", v?.texto()) }
+    /** De qué auto era. */
+    var recargaAuto get() = p.getLong("recargaAuto", 0); set(v) = p.edit { putLong("recargaAuto", v) }
     fun nivelAntes(auto: String) = p.getString("antes/$auto", null)?.toDoubleOrNull()
     fun guardarAntes(auto: String, v: Double?) = p.edit { putString("antes/$auto", v?.toString()) }
     /** Cuántos segundos muestran todos los gráficos. */

@@ -7,6 +7,13 @@
 - Sin respuesta queda pendiente: no figura en Viajes, no suma km y su nivel de nafta va aparte. **La app nunca supone** (así lo pidió Isaías). El preferido sólo va primero en la lista.
 - El chasis manda: si un viaje estaba anotado en otro auto, se corrige. Dos autos del mismo modelo no se distinguen por el modelo.
 
+## Varios autos en la pantalla
+
+- Pedido de Isaías (30/12/2026): los viajes, separados por auto, y que cada uno diga con cuál se hizo. **Con un solo auto no se ve ningún selector** (`CualAuto`, `src/autos.jsx`); en el viaje el nombre va siempre.
+- **Mirar un auto no es usarlo**: elegir uno en Viajes o Consumo no cambia el «en uso», que es donde se graba. En Consumo, lo que llega en vivo es sólo del que está en uso; de otro se muestran guiones y, en una frase con su hora, lo último que marcó.
+- **Pasar un viaje a otro auto** (`Nucleo.cambiarAuto`): sus km y litros cambian de auto con `Base.pasarAndado`. En los otros celus de la cuenta pasa lo mismo al sincronizar.
+- Una carga detectada recuerda de qué auto era (`recargaAuto`).
+
 ## La cuenta
 
 - **Es optativa y viene apagada.** La llave está en las preferencias `cuenta`, aparte de los ajustes, porque esos van enteros en el registro que se comparte.

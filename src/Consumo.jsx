@@ -2,20 +2,27 @@ import { useEffect, useMemo, useState } from 'react';
 import { AvisoCaja, Bloque, Boton, CampoNumero, Cifras, Curva, Dato, Datos, Encabezado, Explica, Fila, Hoja, Linea, Lista, Medido, Nivel, Opciones, Pagina, Pregunta, Redonda, Rueda, usarAndar, usarPedido, usarVolver } from './piezas.jsx';
 import { unidad, val } from './Inicio.jsx';
 import { costo, l100 } from './Viajes.jsx';
+import { CualAuto, usarAutos } from './autos.jsx';
 import { dia, fechaCorta, hora, leerNumero, num, paraEscribir, plata } from './lib/formato.js';
 import { tablero } from './lib/puente.js';
 
-export function Consumos({ f }) {
-  const a = usarAndar(), pr = f.promedio, u = unidad(f), [aguja, pon] = useState(false), nivel = val(f, 'nivel');
-  const cs = usarPedido(() => tablero.cargas(), [a.cambios, f.auto?.id]), viajes = usarPedido(async () => (await tablero.viajes()).viajes, [a.cambios, !f.viaje, f.auto?.id], []) ?? [];
+/** El auto que se está mirando, y al que se le anota una carga si no se elige otro. */
+let mirado = null;
+export function Consumos({ f: ahora }) {
+  const a = usarAndar(), autos = usarAutos(), [m, ponM] = useState(mirado), cual = autos.some((x) => x.id === m) ? m : ahora.auto?.id ?? autos[0]?.id ?? null, [aguja, pon] = useState(false);
+  const cs = usarPedido(() => tablero.cargas({ auto: cual }), [a.cambios, cual]), viajes = usarPedido(async () => (await tablero.viajes({ auto: cual })).viajes, [a.cambios, !ahora.viaje, cual], []) ?? [];
+  // Lo que llega en vivo es del auto en uso. De otro se sabe lo guardado, y nunca se muestra como si fuera de ahora.
+  const vivo = cual === ahora.auto?.id, f = vivo ? ahora : { ...ahora, datos: {}, auto: cs?.auto ?? autos.find((x) => x.id === cual) ?? null }, pr = vivo ? ahora.promedio ?? cs?.estimado : cs?.estimado, u = unidad(f), nivel = val(f, 'nivel'), nombre = f.auto?.nombre, antes = nivel == null ? cs?.ultimo : null;
   const { mes, ult } = useMemo(() => { const i = new Date(); i.setDate(1); i.setHours(0, 0, 0, 0); return { mes: viajes.filter((v) => v.inicio >= i && !v.simulado && v.litros != null), ult: viajes.filter((v) => !v.simulado && v.km >= 1 && l100(v) != null).slice(0, 30).reverse() }; }, [viajes]);
   const s = (l, g) => l.reduce((x, v) => x + (g(v) ?? 0), 0);
   return <>
+    <CualAuto l={autos} cual={cual} onCambio={(x) => { mirado = x; ponM(x); }} />
     <Bloque linea={false}>
-      <div className="fila-h entre"><Explica>Promedio</Explica>{pr && <Medido si={pr.medido} />}</div>
+      <div className="fila-h entre"><Explica>{nombre ? `Promedio de ${nombre}` : 'Promedio'}</Explica>{pr && <Medido si={pr.medido} />}</div>
       <div className={`numero ${pr ? '' : 'sin'}`} style={{ fontSize: 76 }}><Cifras t={num(pr?.valor, 1)} /><small style={{ marginLeft: 6 }}>{u}/100 km</small></div>
       <Explica style={{ margin: '2px 0 26px' }}>{pr?.fuente ?? (f.auto?.tanque != null ? 'Hacen falta unos 10 km y que baje el nivel, o dos cargas a tanque lleno.' : 'Todavía no hay con qué calcularlo')}</Explica>
-      <div className="fila-h entre" style={{ paddingBottom: 10 }}><Dato n="Combustible" v={num(nivel)} u="%" /><Dato n="Alcanza para" v={num(val(f, 'autonomia'))} u="km" /></div><Nivel f={nivel} />
+      <div className="fila-h entre" style={{ paddingBottom: 10 }}><Dato n="Combustible" v={num(nivel)} u="%" /><Dato n="Alcanza para" v={num(val(f, 'autonomia'))} u="km" /></div><Nivel f={nivel ?? (antes ? 0 : null)} />
+      {nombre && nivel != null && <Explica style={{ marginTop: 12 }}>Es el tanque de {nombre}, ahora.</Explica>}{antes && <Explica style={{ marginTop: 12 }}>{nombre} no está conectado. La última vez, {dia(antes.hora).toLowerCase()} a las {hora(antes.hora)}, tenía {num(antes.nivel)} %.</Explica>}
       {!a.panel && (nivel != null || val(f, 'nivelCrudo') != null) && <Boton tipo="suave" style={{ marginTop: 18 }} onClick={() => pon(true)}>Anotar qué marca la aguja</Boton>}
     </Bloque>
     {!pr && f.auto?.tanque == null && <AvisoCaja onClick={() => a.abrir('auto', { auto: f.auto })}><div><div className="t-medio">Falta la capacidad del tanque</div><Explica>Tocá para cargarla</Explica></div></AvisoCaja>}
@@ -43,16 +50,18 @@ export function UnaCarga({ carga, recarga, f }) {
  * completan solos. Lo usan la app y la ventana del widget: `alTerminar` recibe qué avisar.
  */
 function FormCarga({ carga, recarga, f, foco, alTerminar }) {
-  const a = usarAndar(), gnc = f.auto?.combustible === 'gnc', [tl, ponL] = useState(paraEscribir(carga?.litros ?? recarga?.litros, carga ? 3 : 1)), [tp, ponP] = useState(paraEscribir(carga?.precio));
-  const [to, ponO] = useState(paraEscribir(carga ? carga.odometro : f.simulado ? null : val(f, 'odometro'), 0)), [cuando, ponC] = useState(carga?.hora ?? recarga?.hora ?? Date.now()), [lleno, ponLl] = useState(carga?.lleno ?? recarga?.lleno ?? true), [mas, ponMas] = useState(false), [elige, ponE] = useState(false), [va, ponVa] = useState(false);
+  const autos = usarAutos(), [de, ponDe] = useState(carga?.auto ?? recarga?.auto ?? mirado), cual = autos.some((x) => x.id === de) ? de : f.auto?.id ?? null, enUso = cual === f.auto?.id;
+  const a = usarAndar(), gnc = (autos.find((x) => x.id === cual) ?? f.auto)?.combustible === 'gnc', [tl, ponL] = useState(paraEscribir(carga?.litros ?? recarga?.litros, carga ? 3 : 1)), [tp, ponP] = useState(paraEscribir(carga?.precio));
+  const [to, ponO] = useState(paraEscribir(carga ? carga.odometro : f.simulado ? null : val(f, 'odometro'), 0)), [cuando, ponC] = useState(carga?.hora ?? recarga?.hora ?? Date.now()), [lleno, ponLl] = useState(carga?.lleno ?? recarga?.lleno ?? true), [tocado, ponT] = useState(false), [mas, ponMas] = useState(false), [elige, ponE] = useState(false), [va, ponVa] = useState(false);
   const litros = leerNumero(tl), pague = leerNumero(tp), bien = litros > 0 && litros < 500 && pague > 0 && (!to || leerNumero(to) != null);
-  const guardar = async () => { ponVa(true); try { await tablero.guardarCarga({ id: carga?.id ?? null, hora: cuando, litros, precio: pague, lleno, odometro: leerNumero(to) }); a.cambio(); alTerminar('Carga guardada'); } finally { ponVa(false); } };
+  const guardar = async () => { ponVa(true); try { await tablero.guardarCarga({ id: carga?.id ?? null, hora: cuando, litros, precio: pague, lleno, odometro: enUso || carga || tocado ? leerNumero(to) : null, auto: cual }); a.cambio(); alTerminar('Carga guardada'); } finally { ponVa(false); } };
   return <div className="col g16">
     {recarga && <AvisoCaja><Explica>El tanque pasó de {num(recarga.antes)} % a {num(recarga.despues)} %. La cantidad es aproximada: corregila con la del ticket.</Explica></AvisoCaja>}
+    <CualAuto l={autos} cual={cual} onCambio={ponDe} />
     <CampoNumero n={gnc ? 'm³' : 'Litros'} v={tl} onCambio={ponL} dec={3} foco={foco && !recarga} />
     <CampoNumero n="Cuánto pagaste" v={tp} onCambio={ponP} antes="$" foco={foco && !!recarga} ayuda={litros > 0 && pague != null ? `${plata(pague / litros)} por ${gnc ? 'm³' : 'litro'}` : 'Completá los dos'} />
     <Opciones l={['Llené el tanque', 'No lo llené']} cual={lleno ? 0 : 1} onCambio={(i) => ponLl(i === 0)} />
-    {mas ? <><Fila nombre="Fecha y hora" valor={`${dia(cuando)}, ${hora(cuando)}`} onClick={() => ponE(true)} /><CampoNumero n="Odómetro (opcional)" v={to} onCambio={ponO} dec={0} despues="km" /></> : <Boton tipo="texto" onClick={() => ponMas(true)}>Cambiar la fecha o el odómetro</Boton>}
+    {mas ? <><Fila nombre="Fecha y hora" valor={`${dia(cuando)}, ${hora(cuando)}`} onClick={() => ponE(true)} /><CampoNumero n="Odómetro (opcional)" v={enUso || carga || tocado ? to : ''} onCambio={(x) => { ponT(true); ponO(x); }} dec={0} despues="km" /></> : <Boton tipo="texto" onClick={() => ponMas(true)}>Cambiar la fecha o el odómetro</Boton>}
     <Boton disabled={!bien || va} onClick={() => a.hacer(guardar)}>Guardar</Boton>
     {recarga && <Boton tipo="peligro" onClick={() => a.hacer(async () => { await tablero.noCargue(); alTerminar(null); })}>No cargué</Boton>}
     {elige && <Cuando t={cuando} alCerrar={() => ponE(false)} alElegir={ponC} />}

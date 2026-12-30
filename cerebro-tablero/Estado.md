@@ -1,6 +1,6 @@
 # Estado
 
-- **Versión 3.7.0** (código 79), en github.com/isaiasleibo/tablero, público. **El OBD2 volvió**, a pedido de Isaías: la Rampage no comparte combustible, autonomía ni odómetro por Android Auto (sí velocidad y ubicación).
+- **Versión 3.8.0** (código 80), en github.com/isaiasleibo/tablero, público. **El OBD2 volvió**, a pedido de Isaías: la Rampage no comparte combustible, autonomía ni odómetro por Android Auto (sí velocidad y ubicación).
 - Adaptador: KKmoon, clon «ELM327 v2.1», Bluetooth clásico (OBDII). **La Rampage contesta por CAN de 29 bits y 500k (ATSP7)**; por 11 bits, no. Contestan dos centralitas a la vez y el clon numera la segunda («1:06410098180001»). No tiene MAF, pero informa el caudal de combustible (PID 5E y 9D): el consumo es medido, no estimado.
 - **La Rampage sí da el nivel del tanque por OBD2** (PID 2F), de una sola centralita (la 10; la 18 no contesta ese dato, y en la vuelta por todos los PID no hay otro mejor). Baila unos 10 puntos andando y **no pasa de 92,94 con el tanque lleno**: la 2.8.3 aprende ese tope y lo muestra como 100. Esa carga fue de 40,13 litros según el ticket, y la app había calculado 39: la escala está bien. Falta comparar con la aguja a medio tanque.
 - **Viaje del 28/12 a las 20:04 en la Rampage** (18 km, con una carga en el medio): visto andar de verdad el inicio solo, seguir el mismo viaje después de la carga, **el cierre solo a los 5 minutos de apagarla**, la interfaz táctil (sin un solo cuadro tarde) y el recorrido entero. Falló: el nivel tardó todo el viaje en subir, y no avisó la carga. Corregido en la 2.8.3, **sin ver en el celu ni en la camioneta**.
@@ -29,6 +29,7 @@
 - Sin ver todavía: una parada de más de 10 minutos adentro de un viaje, y la pregunta de qué auto es.
 - **3.7.0: Android avisa cuándo se va en un vehículo** (`nucleo/Actividad.kt`), sin ubicación, y recién ahí se prende el GPS. Antes lo prendía el sensor de movimiento, que salta con cada caminata: puede ser lo que gastaba la batería del Galaxy. **Sin ver en un celu**: cuánto tarda en avisar, si despierta la app cerrada en Xiaomi, y con el aviso oculto. En el registro, `[actividad]` tiene los últimos 40 avisos.
 - El panel está en **admin.tablero.isaiasleibo.site**; `/admin` lleva ahí.
+- **3.8.0: todo dice de qué auto es.** Viajes y Consumo dejan elegir el auto, un viaje se puede pasar a otro, y una carga se anota al que se elija. **Sin ver en un celu con dos autos.**
 - El pronóstico queda en Open-Meteo: 1Weather no tiene servicio para otras apps, e Isaías quiere uno gratis.
 - **Rediseño de Android Auto completo** (1.10.0): las ocho secciones y «Más» siguen los diseños de `recursos/diseno/`. Visto andar en el emulador, con el Android virtual y con el Redmi; no en la Rampage. Sin probar: pasar de parte deslizando el dedo (con la solapa, sí).
 - **Instalar por cable en el Redmi** (`adb install -r`, sin KingInstaller): lo pidió Isaías el 27/12/2026. Así puede no aparecer en la camioneta ni en los emuladores «Real»; para eso, KingInstaller. Instalar encima, no desinstalar: borra los viajes.

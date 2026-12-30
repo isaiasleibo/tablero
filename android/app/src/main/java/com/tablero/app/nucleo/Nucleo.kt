@@ -483,11 +483,21 @@ object Nucleo {
         // Si ya la anotó por su cuenta, no se pregunta.
         if (!ajustes.avisarCarga || base.cargas(a.id).any { kotlin.math.abs(it.hora - x.hora) < 90 * 60_000L }) return
         val y = ajustes.recarga?.seguida(x) ?: x
-        ajustes.recarga = y
+        ajustes.recarga = y; ajustes.recargaAuto = a.id
         com.tablero.app.AvisoCarga.mostrar(ctx, y)
     }
 
     fun descartarRecarga() { ajustes.recarga = null; com.tablero.app.AvisoCarga.sacar(ctx) }
+
+    /** El consumo de un auto que no es el que está en uso: lo medido con el OBD2 y, si no, lo que dicen sus cargas. */
+    fun promedioDe(id: Long): Consumo? {
+        if (id == auto?.id) promedio?.let { return it }
+        val tr = Cargas.tramos(base.cargas(id)) { d, x -> base.andado(id, d, x) }; val k = Cargas.correccion(tr) { d, x -> base.medido(id, d, x) }
+        return base.medido(id, pared() - 60L * 86400_000).takeIf { it.first >= 20 && it.second > 0 }?.let { Consumo(it.second / it.first * 100 * k, "Lo medido con el OBD2", false) } ?: Cargas.promedio(tr)
+    }
+    /** Lo que marcaba el tanque la última vez, y cuándo. No es el nivel de ahora: va siempre con su hora. */
+    fun ultimoNivel(id: Long): Pair<Double, Long>? { val x = ajustes.tanque("$id"); val n = x.aguja(x.nivel) ?: return null; return n to (base.viajes(id).firstOrNull()?.get("fin") as? Long ?: return null) }
+    fun cambiarAuto(viaje: Long, id: Long) = h.post { val m = base.viaje(viaje) ?: return@post; bajarAndado(); base.pasarAndado(m, id); base.actualizarViaje(viaje, ContentValues().apply { put("auto", id) }); recalcularCargas(); com.tablero.app.celu.Puente.avisarCambio() }
 
     fun recalcularCargas() { leerCargas(); com.tablero.app.WidgetCarga.actualizar(ctx) }
     private fun leerCargas() {

@@ -170,7 +170,7 @@ object Nube {
                 for (k in when (t) { "auto" -> AUTO; "viaje" -> VIAJE; else -> CARGA }) when (val z = x.opt(k)) { null, JSONObject.NULL -> v.putNull(k); is Int -> v.put(k, z); is Long -> v.put(k, z); is Number -> v.put(k, z.toDouble()); else -> v.put(k, z.toString()) }
                 if (t == "auto") { if (v.getAsString("nombre") == null) v.put("nombre", "Mi auto") } else v.put("auto", auto(x.optString("auto")) ?: continue)
                 hubo = true
-                if (ya != null) d.update(t, v, "uid=?", arrayOf(u))
+                if (ya != null) { if (t == "viaje") base.pasarAndado(ya, v.getAsLong("auto")); d.update(t, v, "uid=?", arrayOf(u)) }
                 else {
                     if (t == "viaje") { v.put("puntos", 2); v.put("registro", 0); v.put("duda", 0)
                         // Sus km cuentan para el consumo entre cargas, igual que los de acá.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AvisoCaja, Bloque, Boton, Chapa, Cifras, Contando, Curva, Datos, Encabezado, Explica, Icono, Nivel, Numero, Opciones, Redonda, Rollo, usarAndar, usarAparece, usarCada, usarPedido } from './piezas.jsx';
 import { FotoRecorrido, MapaVivo } from './mapas.jsx';
+import { usarAutos } from './autos.jsx';
 import { cardinal, dia, hora, num, plata, reloj } from './lib/formato.js';
 import { CLAVES, tablero } from './lib/puente.js';
 
@@ -40,7 +41,7 @@ export const TINTES = { sol: 'var(--naranja)', solnube: 'var(--naranja)', lluvia
 const ElClima = ({ c, onClick }) => <button className="el-clima" aria-label="Clima" onClick={onClick}><Icono n={c.icono} t={28} style={{ color: TINTES[c.icono] ?? 'var(--gris)' }} /><span className="numero" style={{ fontSize: 26 }}>{num(c.temp)}°</span><span className="t-chico gris">{c.lluvia ? `${c.lluvia.cielo} a las ${new Date(c.lluvia.t).getHours()}` : c.cielo}</span></button>;
 
 function Panel({ f, u, activa }) {
-  const a = usarAndar(), v = f.viaje, vel = val(f, 'vel'), U = unidad(f), pen = val(f, 'pendiente'), r = val(f, 'rumbo'), l100 = val(f, 'l100'), nivel = val(f, 'nivel'), rel = usarAparece();
+  const autos = usarAutos(), a = usarAndar(), v = f.viaje, vel = val(f, 'vel'), U = unidad(f), pen = val(f, 'pendiente'), r = val(f, 'rumbo'), l100 = val(f, 'l100'), nivel = val(f, 'nivel'), rel = usarAparece();
   const tono = pen == null || Math.abs(pen) <= 0.5 ? 'var(--gris)' : pen > 0 ? 'var(--naranja)' : 'var(--azul)';
   // Gira por el lado corto: de 350° a 10° son 20, no 340.
   const giro = useRef(r ?? 0); if (r != null) { const x = ((((r - giro.current) % 360) + 540) % 360) - 180; if (Math.abs(x) >= 2) giro.current += x; }   // con menos, es el sensor que tiembla
@@ -60,6 +61,8 @@ function Panel({ f, u, activa }) {
     {f.version?.nueva && !f.version.callada && !f.viaje && <Pendiente icono="celu" t={`Hay una versión nueva: ${f.version.nueva.numero}`} d="Tocá para ver qué cambia y descargarla" onClick={() => a.abrir('version')} />}
     {f.recarga && <Pendiente icono="consumo" t={`¿Cargaste unos ${num(f.recarga.litros)} litros?`} d="Tocá para poner cuánto pagaste" onClick={() => a.abrir('carga', { recarga: f.recarga })} />}
     {f.auto?.tanque == null && <Pendiente icono="auto" t="Completá los datos del auto" d="Con la capacidad del tanque se calcula el consumo" onClick={() => a.abrir('auto', { auto: f.auto })} />}
+    {/* Con varios autos, de cuál son la nafta y la autonomía. */}
+    {autos.length > 1 && f.auto && !(v?.duda > 0) && <button className="de-auto" onClick={() => a.abrir('autos')}><Icono n="auto" t={20} /><b>{f.auto.nombre}</b><Icono n="despues" t={15} /></button>}
     <div className="relojes" ref={rel}>
       <Reloj n="Altura" icono={<Icono n="altimetro" t={26} style={{ color: tono }} />} v={num(val(f, 'altura'))} u="m" bajo={pen != null ? `${num(pen, 1)} %` : 'Altura'} tono={pen != null ? tono : undefined} /><i />
       <Reloj n="Rumbo" icono={r != null ? <Icono n="flecha" t={26} clase="giro" style={{ color: 'var(--turquesa)', transform: `rotate(${giro.current}deg)` }} /> : <Icono n="brujula" t={26} style={{ color: 'var(--gris)' }} />} v={r == null ? '--' : cardinal(r)} bajo={r != null ? `${num(r)}°` : 'Rumbo'} /><i />

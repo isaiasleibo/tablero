@@ -25,7 +25,7 @@ class Olfato(private val ctx: Context, private val h: Handler, private val huele
     private val alPasar = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) { h.post { huele("cargador") } }
     }
-    /** Las ubicaciones que piden otras apps, como la de mapas: escucharlas no gasta nada. */
+    /** Las ubicaciones que piden otras apps, como la de mapas: escucharlas no gasta. Ver [pasar]. */
     private val dePaso = object : LocationListener {
         override fun onLocationChanged(l: Location) { if (l.hasSpeed() && l.speed > 6) huele("otra app") }
         override fun onProviderEnabled(p: String) {} override fun onProviderDisabled(p: String) {}
@@ -34,16 +34,23 @@ class Olfato(private val ctx: Context, private val h: Handler, private val huele
 
     @SuppressLint("MissingPermission")
     fun prestar(si: Boolean) {
-        if (si == atento) { if (si) armar(); return }
+        if (si == atento) { if (si) { armar(); pasar() }; return }
         atento = si
         if (si) {
             armar()
             runCatching { ctx.registerReceiver(alPasar, IntentFilter(Intent.ACTION_POWER_CONNECTED), null, h) }
-            runCatching { lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 20_000, 200f, dePaso, h.looper) }
+            pasar()
         } else {
             sensor?.let { sm.cancelTriggerSensor(alMoverse, it) }; armado = false
-            runCatching { ctx.unregisterReceiver(alPasar) }; runCatching { lm.removeUpdates(dePaso) }
+            runCatching { ctx.unregisterReceiver(alPasar) }; if (oyendo) { oyendo = false; runCatching { lm.removeUpdates(dePaso) } }
         }
+    }
+    private var oyendo = false
+    /** Sólo donde Android no avisa la actividad: escuchar no gasta, pero puede contar como uso y dejar prendido el punto de la ubicación. */
+    @SuppressLint("MissingPermission")
+    private fun pasar() {
+        val si = !Actividad.activa; if (si == oyendo) return
+        runCatching { if (si) lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 20_000, 200f, dePaso, h.looper) else lm.removeUpdates(dePaso); oyendo = si }
     }
     companion object { const val REARMA = 60_000L }
 }

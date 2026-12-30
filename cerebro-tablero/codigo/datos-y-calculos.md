@@ -37,7 +37,7 @@
 ## Darse cuenta de que empezó un viaje
 
 - **Con Android Auto o el OBD2**, enseguida. Sin ellos, por movimiento, y ahí pregunta si es el auto.
-- **`Actividad`** (3.7.0, pedido de Isaías): la Transition API de Google avisa «en un vehículo», «a pie» y «quieto» con los sensores de bajo consumo, sin ubicación, y levanta la app aunque esté cerrada. Tarda entre uno y tres minutos, así que ese comienzo se pierde. Se suman las señales que no gastan: el Bluetooth del auto (`AutoCerca`, también con la app cerrada), el cargador, y las ubicaciones de otras apps.
+- **`Actividad`** (3.7.0, pedido de Isaías): la Transition API de Google avisa «en un vehículo», «a pie» y «quieto» con los sensores de bajo consumo, sin ubicación, y levanta la app aunque esté cerrada. Tarda entre uno y tres minutos, así que ese comienzo se pierde. Se suman las señales que no gastan: el Bluetooth del auto (`AutoCerca`, también con la app cerrada), y el cargador. Las ubicaciones de otras apps se escuchan sólo si no hay avisos de actividad (3.8.1): no gastan, pero parecía ser lo que dejaba prendido el punto azul de Android. **Falta confirmarlo en un celu.**
 - Al avisar «vehículo» se prende el GPS dos minutos: con 4 segundos a más de 12 km/h empieza a grabar. Si no se mueve, se apaga, y la alarma vuelve a mirar cada diez minutos mientras siga en el vehículo.
 - **El final** de un viaje por movimiento usa el tiempo de «Terminar al apagar el auto»; si la persona camina, dos minutos. Al caminar también se olvida el «no era mi auto»: se bajó del colectivo y el próximo puede ser el suyo.
 - **Sin el permiso «Actividad física» o sin servicios de Google** queda lo de antes: el sensor de movimiento y 8 minutos para cerrar.

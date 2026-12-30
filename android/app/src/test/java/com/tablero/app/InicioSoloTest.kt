@@ -102,6 +102,12 @@ class InicioSoloTest {
         } finally { avisa(false); hace(Actividad.Que.A_PIE) }
     }
 
+    @Test fun `con los avisos de actividad no queda nada pidiendo la ubicación`() {
+        val lm = org.robolectric.Shadows.shadowOf(n.ctx.getSystemService(android.location.LocationManager::class.java)); org.robolectric.Shadows.shadowOf(n.ctx as android.app.Application).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        val ol = Olfato(n.ctx, n.h) {}; fun oyen() = lm.getLegacyLocationRequests(android.location.LocationManager.PASSIVE_PROVIDER).size
+        en { ol.prestar(false) }; val antes = oyen(); try { en { ol.prestar(true) }; assertEquals("sin los avisos, escucha", antes + 1, oyen()); avisa(true); en { ol.prestar(true) }; assertEquals(antes, oyen()); avisa(false); en { ol.prestar(true) }; assertEquals(antes + 1, oyen()); en { ol.prestar(false) }; assertEquals(antes, oyen()) } finally { avisa(false); en { ol.prestar(false) } }
+    }
+
     @Test fun `el aviso de espera se puede ocultar, y grabando se ve siempre`() {
         assertTrue(n.conServicio()); n.ajustes.avisoEspera = false; assertFalse(n.conServicio()); assertTrue("la alarma sigue", n.hacenFalta()); gps = 45.0; pasan(12); assertNotNull(n.viaje); assertTrue(n.conServicio())
         assertEquals(8 * 60_000L, ReglasViaje.sinAndar(false, true, 2)); assertEquals(60_000L, ReglasViaje.sinAndar(true, true, 1)); assertEquals(600_000L, ReglasViaje.sinAndar(true, false, 10))

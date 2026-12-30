@@ -30,6 +30,11 @@
 - **3.7.0: Android avisa cuándo se va en un vehículo** (`nucleo/Actividad.kt`), sin ubicación, y recién ahí se prende el GPS. Antes lo prendía el sensor de movimiento, que salta con cada caminata: puede ser lo que gastaba la batería del Galaxy. **Sin ver en un celu**: cuánto tarda en avisar, si despierta la app cerrada en Xiaomi, y con el aviso oculto. En el registro, `[actividad]` tiene los últimos 40 avisos.
 - El panel está en **admin.tablero.isaiasleibo.site**; `/admin` lleva ahí.
 - **3.8.0: todo dice de qué auto es.** Viajes y Consumo dejan elegir el auto, un viaje se puede pasar a otro, y una carga se anota al que se elija. **Sin ver en un celu con dos autos.**
+- **Para revisar el 31/12/2026**: el POCO X7 Pro y el Galaxy S24 van siempre juntos en la Rampage. El X7 se conecta a Android Auto y graba; el S24 tiene que empezar solo, por movimiento, y detenerse al ver que ya graba el otro (el 30/12 lo hizo las 6 veces, con la 3.5.3). Mirar, en el servidor:
+  - Qué versión tenía cada uno: los dos estaban en la 3.5.3, y los avisos de actividad son desde la 3.7.0.
+  - Cada viaje, una sola vez y del X7; y en `suelto`, los del S24 con motivo `otro-celu`, y cuánto tardó en ceder.
+  - En el registro del S24, `[actividad]`: si Android avisó del vehículo y con cuánta demora.
+  - La batería del S24 contra la del 30/12 (47 % en 3 horas y cuarto), y si el clima volvió después de una zona sin señal.
 - El pronóstico queda en Open-Meteo: 1Weather no tiene servicio para otras apps, e Isaías quiere uno gratis.
 - **Rediseño de Android Auto completo** (1.10.0): las ocho secciones y «Más» siguen los diseños de `recursos/diseno/`. Visto andar en el emulador, con el Android virtual y con el Redmi; no en la Rampage. Sin probar: pasar de parte deslizando el dedo (con la solapa, sí).
 - **Instalar por cable en el Redmi** (`adb install -r`, sin KingInstaller): lo pidió Isaías el 27/12/2026. Así puede no aparecer en la camioneta ni en los emuladores «Real»; para eso, KingInstaller. Instalar encima, no desinstalar: borra los viajes.

@@ -365,6 +365,13 @@ object Nucleo {
         dudas = base.dudas(); recalcularCargas(); com.tablero.app.celu.Puente.avisarCambio()
     }
 
+    /** Ese viaje ya lo grabó otro celu: se descarta sin preguntar. */
+    fun repetido(id: Long, otro: String) = h.post {
+        if (viaje?.id == id || ((base.viaje(id) ?: return@post)["duda"] as? Long ?: 0L) == 0L) return@post
+        android.util.Log.i("Nucleo", "El viaje $id ya lo grabó $otro"); com.tablero.app.AvisoViaje.sacar(ctx, id); Registro.descartar(ctx, id, base, "otro-celu"); base.borrarViaje(id)
+        dudas = base.dudas(); com.tablero.app.celu.Puente.avisarCambio()
+    }
+
     fun reiniciarObd() = h.post { obd.parar(); obd.olvidarRegistro(); acomodar() }
 
     private fun abrirObd(): Enlace? {

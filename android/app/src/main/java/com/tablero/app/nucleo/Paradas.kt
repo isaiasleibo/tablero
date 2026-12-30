@@ -27,7 +27,7 @@ object Paradas {
         val ini = p.firstOrNull()?.t ?: 0; val fin = p.lastOrNull()?.t ?: 0
         return r.filter { it.desde - ini > 60_000 && fin - it.hasta > 60_000 }
     }
-    private fun metros(a: Double, b: Double, c: Double, d: Double) = kotlin.math.hypot(Math.toRadians(d - b) * kotlin.math.cos(Math.toRadians((a + c) / 2)), Math.toRadians(c - a)) * 6_371_000
+    fun metros(a: Double, b: Double, c: Double, d: Double) = kotlin.math.hypot(Math.toRadians(d - b) * kotlin.math.cos(Math.toRadians((a + c) / 2)), Math.toRadians(c - a)) * 6_371_000
 
     fun texto(l: List<Parada>) = l.joinToString(";") { "${it.desde},${it.hasta},${it.lat},${it.lon}" }
     fun leer(t: String?) = t.orEmpty().split(';').mapNotNull { x -> x.split(',').takeIf { it.size == 4 }?.let { Parada(it[0].toLong(), it[1].toLong(), it[2].toDouble(), it[3].toDouble()) } }

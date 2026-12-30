@@ -42,7 +42,8 @@ class NubeTest {
         en { n.ajustes.p.edit().clear().putBoolean("asistente", true).commit(); n.javaClass.getDeclaredField("viaje").apply { isAccessible = true }.set(n, null); n.javaClass.getDeclaredField("cedido").apply { isAccessible = true }.set(n, false) }; borrarTodo()
     }
     @After fun apagar() { Nube.salir(); Registro.cerrar(); n.h.removeCallbacksAndMessages(null); node.destroy(); node.waitFor(5, TimeUnit.SECONDS); dir.deleteRecursively() }
-    private fun entrar() { Nube.entrar("prueba:ana:ana@x.com"); Nube.ya() }
+    /** Entrar deja una sincronización andando de fondo: si sigue después, se mete en lo que mira cada prueba. */
+    private fun entrar() { Nube.entrar("prueba:ana:ana@x.com"); (Nube::class.java.getDeclaredField("hilo").apply { isAccessible = true }.get(Nube) as ExecutorService).submit {}.get(20, TimeUnit.SECONDS); Nube.ya() }
 
     @Test fun `sin cuenta no sale nada`() { assertFalse(Nube.hay); Nube.ya(); Nube.sincronizar(); Nube.pronto(); assertNull(Nube.error); assertEquals(0L, Nube.ultima) }
 
@@ -114,6 +115,18 @@ class NubeTest {
         // Sin internet espera, y sale después.
         val s = Nube.servidor; Nube.servidor = "http://127.0.0.1:9"; abrir(); terminar(); assertThrows(Aviso::class.java) { Nube.ya() }; assertEquals(1, Registro.apartados().size); Nube.servidor = s; Nube.ya(); assertEquals(2L, sueltos("corto"))
         Nube.compartir(false); assertEquals(0L, db("SELECT count(*) n FROM suelto"))
+    }
+
+    @Test fun `si otro celu ya grabó ese viaje, no pregunta`() {
+        val a = n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage") }); val b = n.base.autos().single().uid; entrar(); otro = entraOtro()
+        fun dudoso(ini: Long, fin: Long) = viaje(a, ini, fin).also { n.base.actualizarViaje(it, ContentValues().apply { put("duda", 1) }) }
+        val igual = dudoso(T + H / 4, T + H / 2); val aparte = dudoso(T + 20 * H, T + 21 * H)
+        // El otro lo grabó entero, desde antes: a cada hora estaba donde estaba éste. Y a la hora del segundo, en otra ciudad.
+        val ps = n.base.puntos(igual); val paso = (ps[1].t - ps[0].t); val linea = { t: Long, la: Double -> "$t,$la,-64.2,40,400,,," }
+        val z = { l: List<String> -> java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(l.joinToString("\n").toByteArray()) } }.toByteArray() }
+        suyo(obj("viaje", uid(5), JSONObject().put("auto", b).put("inicio", T).put("fin", T + H / 2 + 60_000).put("km", 30.0).put("equipo", "Otro celu")), obj("viaje", uid(6), JSONObject().put("auto", b).put("inicio", T + 20 * H).put("fin", T + 21 * H).put("km", 30.0).put("equipo", "Otro celu")))
+        pide("/api/viaje/${uid(5)}/puntos", z(List(60) { linea(ps[0].t + (it - 10) * paso + 3000, ps[0].lat!! + (it - 10) * 0.002) }), m = "PUT"); pide("/api/viaje/${uid(6)}/puntos", z(List(60) { linea(T + 20 * H + it * 60_000L, -34.6 + it * 0.002) }), m = "PUT")
+        Nube.ya(); en { }; en { }; assertEquals("queda la pregunta del que era otro viaje", listOf(aparte), n.dudas.ifEmpty { n.base.dudas() }.map { it["id"] }); assertNull(n.base.viaje(igual)); assertEquals("los del otro celu siguen", 2, n.base.viajes(null).size)
     }
 
     @Test fun `la llave no va en el registro que se comparte`() {

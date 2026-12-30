@@ -104,7 +104,7 @@ object Nube {
     /** En el hilo de quien llama, y si falla dice por qué. */
     @Synchronized fun ya() {
         if (!hay) return; ocupada = true
-        try { soltar(); cambios(); archivos(); NubeTrabajo.sacar(ctx); error = null; ultima = System.currentTimeMillis(); p.edit().putLong("ultima", ultima).apply() }
+        try { soltar(); cambios(); archivos(); repetidos(); NubeTrabajo.sacar(ctx); error = null; ultima = System.currentTimeMillis(); p.edit().putLong("ultima", ultima).apply() }
         catch (e: Exception) { error = (e as? Aviso)?.message ?: "Algo salió mal: ${e.message}"; throw e } finally { ocupada = false }
     }
 
@@ -229,6 +229,14 @@ object Nube {
         if (comparte) for (d in Registro.apartados()) {
             val (inicio, motivo) = d.name.split('_', limit = 2); val z = Registro.comprimirApartado(d)
             if (z.size < TOPE) pedir("PUT", "/api/suelto/$inicio/$motivo", z); d.deleteRecursively()
+        }
+    }
+    /** Un viaje que espera la pregunta «¿era tu auto?», y que otro celu de la cuenta ya grabó: no hay nada que preguntar. Pasa cuando, andando, éste no tuvo señal o ubicación para enterarse. */
+    private fun repetidos() {
+        for (m in base.dudas()) {
+            val id = m["id"] as Long; val ini = m["inicio"] as Long; val fin = m["fin"] as Long; val mio by lazy { base.puntos(id) }
+            val o = base.viajes(null).firstOrNull { it["equipo"] != null && (it["inicio"] as Long) < fin && (it["fin"] as Long) > ini && Repetidos.esElMismo(mio, base.puntos(it["id"] as Long)) } ?: continue
+            Nucleo.repetido(id, o["equipo"] as String)
         }
     }
     /** El servidor no acepta más: uno más grande se saltea, para que no trabe a los que siguen. */

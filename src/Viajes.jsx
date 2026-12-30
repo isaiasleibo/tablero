@@ -18,7 +18,9 @@ const clave = (vs) => vs.map((v) => `${v.id}-${v.fin}`).join();
 const dentro = (vs) => vs.flatMap((v) => v.paradas ?? []), cuantasParadas = (vs) => vs.length - 1 + dentro(vs).length, lugares = (vs) => dentro(vs).map((p) => [p.lat, p.lon]);
 const quieto = (v) => suma(v.paradas ?? [], (p) => p.hasta - p.desde);
 const cuantos = (vs) => { const n = cuantasParadas(vs), p = n > 0 ? `, ${paradas(n).toLowerCase()}` : ''; return vs.length === 1 ? `1 viaje${p}${vs[0].simulado ? ', de prueba' : ''}` : `${vs.length} viajes${p}`; };
-const gastado = (vs) => (vs.some((v) => costo(v) != null) ? plata(suma(vs, costo)) : duracion(suma(vs, (v) => v.fin - v.inicio)));
+/** Lo que salió, si de todos se sabe: con el precio de algunos, la suma parecía la del día entero. */
+const conPrecio = (vs) => { const l = vs.filter((v) => v.litros != null); return l.length > 0 && l.every((v) => costo(v) != null); };
+const gastado = (vs) => (conPrecio(vs) ? plata(suma(vs, costo)) : duracion(suma(vs, (v) => v.fin - v.inicio)));
 
 /** El dibujo de cada viaje. Uno terminado no cambia: se lee una vez. */
 const leidos = new Map();
@@ -74,7 +76,7 @@ export function ElDia({ ids }) {
   return <ConMapa k={clave(vs)} viajes={van} titulo={vs[0] ? dia(vs[0].inicio) : ''} detalle={vs[0] ? `${hora(vs[0].inicio)} a ${hora(vs.at(-1).fin)}` : ''} alRepetir={sirve ? () => a.abrir('repetir', { ids }) : null}>
     {vs.length > 0 && <>
       <Bloque linea={false}><Datos tam={24} l={[['Distancia', <Contando v={km} dec={1} />, 'km'], ['Manejando', duracion(suma(vs, (v) => v.fin - v.inicio - quieto(v)))], ['Paradas', String(cuantasParadas(vs))], ['Parado', cuantasParadas(vs) === 0 ? '--' : duracion(suma(entre, (x) => x) + suma(vs, quieto))], ['Promedio', num(mov > 0 ? (km / mov) * 3600 : null), 'km/h'], ['Máxima', num(max < 0 ? null : max), 'km/h']]} /></Bloque>
-      <Gasto litros={con.length ? suma(con, (v) => v.litros) : null} km={suma(con, (v) => v.km)} costo={con.some((v) => costo(v) != null) ? suma(con, costo) : null} medido={con.length > 0 && con.every((v) => v.medido)} detalle={con.length && con.length < vs.length ? `Falta el consumo de ${vs.length - con.length} de los ${vs.length} viajes.` : ''} />
+      <Gasto litros={con.length ? suma(con, (v) => v.litros) : null} km={suma(con, (v) => v.km)} costo={conPrecio(con) ? suma(con, costo) : null} medido={con.length > 0 && con.every((v) => v.medido)} detalle={con.length && con.length < vs.length ? `Falta el consumo de ${vs.length - con.length} de los ${vs.length} viajes.` : ''} />
       <div ref={r}><h2 className="t-titulo" style={{ paddingBottom: 8 }}>{vs.length === 1 ? 'El viaje' : 'Los viajes'}</h2>{vs.map((v, i) => [
         <Etapa key={v.id} i={i * 2} h={hora(v.inicio)} t={`${num(v.km, 1)} km`} d={`${duracion(v.fin - v.inicio)}${l100(v) != null ? `, ${num(l100(v), 1)} L/100` : ''}${v.simulado ? ', de prueba' : ''}`} primera={i === 0} ultima={i === vs.length - 1 && !v.paradas?.length} onClick={() => a.abrir('viaje', { id: v.id })} />,
         // Las de adentro del viaje van con él.

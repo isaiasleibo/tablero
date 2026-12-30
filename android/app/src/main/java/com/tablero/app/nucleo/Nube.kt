@@ -133,7 +133,7 @@ object Nube {
     private fun cambios() {
         var rev = p.getLong("rev", 0); var cuenta = p.getString("cuenta", null); val llegan = ArrayList<JSONObject>(); var vuelta = 0
         while (vuelta++ < 200) {
-            val van = mios(); val r = pedir("POST", "/api/sincronizar", gz(JSONObject().put("desde", rev).put("cuenta", cuenta).put("cambios", van).toString().toByteArray()), comprimido = true).json
+            val van = mios(); val r = pedir("POST", "/api/sincronizar", gz(JSONObject().put("desde", rev).put("cuenta", cuenta).put("version", version()).put("cambios", van).toString().toByteArray()), comprimido = true).json
             // Sólo lo que no se volvió a tocar mientras viajaba.
             callado { d -> for (i in 0 until van.length()) van.getJSONObject(i).let { x -> val a = arrayOf<Any>(x.getString("uid"), x.getLong("cambiado")); if (x.optBoolean("borrado")) d.execSQL("DELETE FROM tacho WHERE uid=? AND cambiado=?", a) else d.execSQL("UPDATE ${x.getString("tipo")} SET sucio=0 WHERE uid=? AND cambiado=?", a) } }
             r.getJSONArray("cambios").let { l -> for (i in 0 until l.length()) llegan += l.getJSONObject(i) }

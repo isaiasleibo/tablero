@@ -9,10 +9,11 @@ export const conflictos = (cuenta) => todos(`SELECT a.uid a, b.uid b FROM objeto
   WHERE a.cuenta=? AND a.tipo='viaje' AND a.borrado=0 AND a.hasta IS NOT NULL AND b.hasta IS NOT NULL`, cuenta).map((x) => [x.a, x.b]);
 
 /** Recibe lo que cambió en un celu y le da lo que cambió en los demás desde `desde`. Si dos tocaron lo mismo, gana el cambio más nuevo. */
-export function sincronizar(e, { desde = 0, cuenta, cambios = [] }) {
+export function sincronizar(e, { desde = 0, cuenta, version, cambios = [] }) {
   if (!Array.isArray(cambios) || cambios.length > 500) throw new Falla(400, 'Pedido mal armado.');
   // Se juntaron dos cuentas, o es la primera vez: hay que bajar todo.
   if (cuenta !== e.cuenta) desde = 0;
+  if (typeof version === 'string' && version && version !== e.version) hace('UPDATE equipo SET version=? WHERE id=?', version.slice(0, 20), e.id);
   return junto(() => {
     const tope = Date.now() + 60_000, tomados = [];
     for (const c of cambios) {

@@ -11,6 +11,7 @@ export const DETALLES = {
   avisos: ['Ver el viaje que se graba', 'Notificaciones', 'Mientras se graba un viaje queda un aviso con la distancia y el tiempo.', 'campana'],
   ubicacion: ['Recorrido, altura y velocidad', 'Ubicación', 'Para el recorrido, la altura y la velocidad cuando el auto no las comparte. Elegí «Mientras se usa la app» y la ubicación precisa.', 'lugar'],
   siempre: ['Grabar con la pantalla bloqueada', 'Ubicación, todo el tiempo', 'Para que siga grabando con la pantalla bloqueada o con otra app abierta. En la pantalla que se abre, elegí «Permitir todo el tiempo».', 'lugar'],
+  actividad: ['Darse cuenta de que vas en auto', 'Actividad física', 'Android avisa cuando vas en un vehículo, sin usar la ubicación. Recién ahí se prende el GPS y se graba. Android lo llama «Actividad física», pero no se cuentan pasos ni nada de eso.', 'viaje'],
   bluetooth: ['Conectarse al OBD2', 'Bluetooth', 'Para conectarse a un adaptador OBD2, si tenés. La app sólo lee: nunca escribe nada en el auto.', 'bluetooth'],
   auto: ['Combustible, velocidad y kilometraje', 'Datos del auto', 'El combustible, la velocidad y el kilometraje que el auto comparte por Android Auto.', 'auto'],
   bateria: ['Que Android no la cierre', 'Batería sin restricciones', 'Si no, Android puede cerrar la app en medio de un viaje. En la pantalla o el cartel que se abre, elegí «Sin restricciones» o «Permitir».', 'pila'],
@@ -20,11 +21,12 @@ export function LosAjustes({ f }) {
   const a = usarAndar(), { aj, faltan } = a, [elige, pon] = useState('');
   return <>
     <Lista titulo="Auto"><Fila nombre={f.auto?.nombre ?? 'Agregar tu auto'} detalle={f.auto?.tanque != null ? describir(f.auto) : 'Falta la capacidad del tanque'} icono="auto" onClick={() => a.abrir('autos')} /></Lista>
-    <Lista titulo="Grabar solo" pie="Para enterarse queda un aviso fijo en el celu. El GPS se prende sólo si el celu nota que te movés. Un viaje de menos de 500 m no se guarda.">
+    <Lista titulo="Grabar solo" pie="Mientras espera, el GPS está apagado: se prende cuando el celu nota que vas en un vehículo. Un viaje de menos de 500 m no se guarda.">
       <FilaLlave nombre="Al conectar Android Auto" detalle="Sin abrir la app en ningún lado" icono="grabar" si={aj.iniciarAuto} onCambio={(x) => a.ajustar('iniciarAuto', x)} />
       <FilaLlave nombre="Al arrancar, con el OBD2" detalle={f.obd.equipo ? 'Se conecta solo al adaptador' : 'Cuando elijas un adaptador'} icono="motor" si={aj.iniciarObd} onCambio={(x) => a.ajustar('iniciarObd', x)} />
       <FilaLlave nombre="Al moverme en auto" detalle="Te pregunta si es el tuyo. Podés contestar después" icono="viaje" si={aj.iniciarMov} onCambio={(x) => a.ajustar('iniciarMov', x)} />
       <Fila nombre="Terminar al apagar el auto" detalle={`${ESPERAS.find((x) => x[0] === aj.espera)?.[1] ?? `A los ${aj.espera} min`}. Si lo volvés a prender antes, sigue el mismo viaje`} icono="detener" onClick={() => pon('espera')} />
+      <FilaLlave nombre="Mostrar «Esperando un viaje»" detalle="Es el aviso fijo. Si lo ocultás, en celus que cierran las apps de fondo, como Xiaomi, Redmi y POCO, puede no detectar algún viaje. Mientras graba se ve siempre" icono="campana" si={aj.avisoEspera} onCambio={(x) => a.ajustar('avisoEspera', x)} />
     </Lista>
     <Lista titulo="Cargas de nafta"><FilaLlave nombre="Avisar cuando cargo" detalle="Si el auto comparte el nivel del tanque" icono="campana" si={aj.avisarCarga} onCambio={(x) => a.ajustar('avisarCarga', x)} /><Fila nombre="Widget para anotar cargas" detalle="En la pantalla de inicio del celu" icono="widget" onClick={() => a.hacer(() => tablero.ponerWidget())} /></Lista>
     <Lista titulo="Android Auto" pie="Si Tablero no aparece en el auto, apagala: vuelve la de siempre, que tarda más en responder pero anda en todos y lee la velocidad que comparte el auto. Después de cambiarla, volvé a conectar el celu."><FilaLlave nombre="Interfaz táctil" detalle="Responde al instante" icono="auto" si={aj.tactil} onCambio={(x) => a.ajustar('tactil', x)} /></Lista>

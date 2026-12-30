@@ -144,6 +144,7 @@ object Registro {
         appendLine("\n[cálculo]\nnivel filtrado ${n.tanque.nivel} (mostrado ${n.tanque.aguja(n.tanque.nivel)}, lleno es ${n.tanque.tope}) · promedio ${n.promedio?.valor} (${n.promedio?.fuente}) · corrección del consumo ×${n.factor}")
         appendLine("\n[auto conectado]\n${n.marcaAuto} ${n.modeloAuto} ${n.anioAuto} · conectado ${n.conectado} · emulador ${n.emulador}\nAndroid Auto ${runCatching { c.packageManager.getPackageInfo("com.google.android.projection.gearhead", 0).versionName }.getOrNull()} · interfaz ${if (n.ajustes.tactil) "táctil" else "de Android Auto"}")
         appendLine("Permisos: ${com.tablero.app.auto.Permisos.estado(c).joinToString { "${it.second} ${if (it.third) "sí" else "NO"}" }}")
+        appendLine("\n[actividad]\n${if (Actividad.activa) "Android avisa" else "con el sensor de movimiento"}\n${Actividad.ultimos(c)}")
         appendLine("\n[ajustes]"); n.ajustes.p.all.filterKeys { "obdEquipo" !in it }.toSortedMap().forEach { (k, v) -> appendLine("$k = $v") }
     }
 }

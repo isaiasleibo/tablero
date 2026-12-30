@@ -8,8 +8,8 @@ android {
         applicationId "com.tablero.app"
         minSdkVersion 26
         targetSdkVersion 36
-        versionCode 78
-        versionName "3.6.1"
+        versionCode 79
+        versionName "3.7.0"
     }
     // La misma firma siempre (la de depuración de esta PC): así se actualiza encima sin borrar los viajes.
     signingConfigs { release { storeFile file("${System.getProperty('user.home')}/.android/debug.keystore"); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
@@ -35,6 +35,8 @@ dependencies {
     implementation 'androidx.credentials:credentials:1.5.0'
     implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
     implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+    // Saber si se va en un vehículo.
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
     implementation project(':capacitor-android')
     implementation project(':capacitor-cordova-android-plugins')
     testImplementation 'org.robolectric:robolectric:4.16'

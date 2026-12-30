@@ -25,8 +25,9 @@
 - `servidor/`, en Node y SQLite. En `tablero.isaiasleibo.site`, puerto 4300, proceso `tablero-server`, datos en `/datos/tablero`.
 - Publicar: `git pull --ff-only` en `/projects/tablero` y `pm2 restart tablero-server`. Si cambió `servidor/package-lock.json`, antes `npm ci` en `servidor/`.
 
-## El panel (`/admin`)
+## El panel (admin.tablero.isaiasleibo.site)
 
+- Su dirección va en `PANEL`, en el `.env` del servidor; sin ella queda en `/admin/`. Para entrar con Google, la dirección tiene que estar en los orígenes del cliente web «Tablero servidor».
 - **Son las mismas pantallas de la app** (3.6.0): `src/panel/` arma tres columnas (cuentas, la persona, el día) con `Viajes`, `ElDia`, `UnViaje`, `Repetir`, `MasDatos` y `Consumos`. Lo que en la app contesta Android, acá lo contesta `src/panel/puente.js` con el servidor. Isaías lo pidió así: ver todo como lo ve el usuario. Un cambio en la app cambia el panel.
 - Lo que en el panel no va (borrar, compartir, anotar la aguja) se saca con `a.panel`.
 - Los datos, en `servidor/src/panel.js`: todo de lectura. De quien no comparte sus registros se ven el nombre, el mail y los celus, y nada de sus viajes: lo dice la política de privacidad.

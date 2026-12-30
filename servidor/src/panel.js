@@ -50,21 +50,22 @@ function cuenta(c) {
   };
 }
 
-export async function panel(q, r, u, { json, manda }) {
-  const da = (x, mas) => manda(200, JSON.stringify(x), undefined, mas), p = u.pathname;
-  if (p === '/admin/entrar' && q.method === 'POST') {
+/** `p` es lo pedido, sin la barra del principio: el panel puede estar en su propia dirección o adentro de otra. */
+export async function panel(q, r, u, p, { json, manda }) {
+  const da = (x, mas) => manda(200, JSON.stringify(x), undefined, mas);
+  if (p === 'entrar' && q.method === 'POST') {
     const g = await quien((await json(q)).token); if (!config.admins.includes(g.email)) throw new Falla(403, 'Esa cuenta no puede entrar acá.');
     const id = azar(32); hace('DELETE FROM sesion WHERE vence<?', Date.now()); hace('INSERT INTO sesion VALUES(?, ?, ?)', id, g.email, Date.now() + 30 * 864e5);
-    return da({}, { 'Set-Cookie': `tablero=${id}; Path=/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000` });
+    return da({}, { 'Set-Cookie': `tablero=${id}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000` });
   }
-  if (p === '/admin/salir' && q.method === 'POST') { const k = galleta(q); if (k) hace('DELETE FROM sesion WHERE id=?', k); return da({}, { 'Set-Cookie': 'tablero=; Path=/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=0' }); }
+  if (p === 'salir' && q.method === 'POST') { const k = galleta(q); if (k) hace('DELETE FROM sesion WHERE id=?', k); return da({}, { 'Set-Cookie': 'tablero=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0' }); }
   if (q.method !== 'GET') throw new Falla(404, 'No existe.');
-  if (p === '/admin/api/sesion') return da({ google: config.google || null, yo: sesion(q)?.email ?? null });
-  if (!p.startsWith('/admin/api/')) return archivo(p, manda);
+  if (p === 'api/sesion') return da({ google: config.google || null, yo: sesion(q)?.email ?? null });
+  if (!p.startsWith('api/')) return archivo(p, manda);
 
   if (!sesion(q)) throw new Falla(401, 'Hay que entrar.');
-  if (p === '/admin/api/cuentas') return da({ cuentas: cuentas(), peso: uno('SELECT page_count * page_size n FROM pragma_page_count(), pragma_page_size()').n });
-  const m = /^\/admin\/api\/([0-9a-f]{32})(?:\/(.+))?$/.exec(p); if (!m || !comparte(m[1])) throw new Falla(404, 'No existe, o no comparte sus registros.');
+  if (p === 'api/cuentas') return da({ cuentas: cuentas(), peso: uno('SELECT page_count * page_size n FROM pragma_page_count(), pragma_page_size()').n });
+  const m = /^api\/([0-9a-f]{32})(?:\/(.+))?$/.exec(p); if (!m || !comparte(m[1])) throw new Falla(404, 'No existe, o no comparte sus registros.');
   const [, c, que] = m; if (!que) return da(cuenta(c));
   if (que === 'puntos') { const ids = (u.searchParams.get('v') ?? '').split(',').filter((x) => /^[0-9a-f]{24}$/.test(x)).slice(0, 60), tope = Math.min(3000, Math.max(20, Number(u.searchParams.get('tope')) || 160)); return da({ puntos: ids.map((x) => puntos(c, x, tope)) }); }
   let x = /^detalle\/([0-9a-f]{24})$/.exec(que); if (x) { const a = uno("SELECT datos FROM archivo WHERE cuenta=? AND viaje=? AND que='detalle'", c, x[1]); return a ? manda(200, a.datos, undefined, { 'Content-Encoding': 'gzip' }) : da({}); }
@@ -77,7 +78,7 @@ export async function panel(q, r, u, { json, manda }) {
 /** La página y sus archivos. Los de assets/ llevan su resumen en el nombre: no cambian nunca. */
 const listos = new Map();
 function archivo(p, manda) {
-  const n = /^\/admin\/(assets\/[\w.-]+)$/.exec(p)?.[1] ?? (p === '/admin' || p === '/admin/' ? 'panel.html' : null); if (!n) throw new Falla(404, 'No existe.');
+  const n = /^(assets\/[\w.-]+)$/.exec(p)?.[1] ?? (p === '' ? 'panel.html' : null); if (!n) throw new Falla(404, 'No existe.');
   if (!listos.has(n)) { const f = new URL(n, CARPETA); if (n !== 'panel.html' && !(existsSync(new URL('assets/', CARPETA)) && readdirSync(new URL('assets/', CARPETA)).includes(n.slice(7)))) throw new Falla(404, 'No existe.'); if (!existsSync(f)) return manda(200, '<!doctype html><meta charset="utf-8"><title>Tablero</title>Falta armar el panel: npm run panel', TIPOS.html); listos.set(n, readFileSync(f)); }
   return manda(200, listos.get(n), TIPOS[n.split('.').at(-1)] ?? 'application/octet-stream', n === 'panel.html' ? SEGURA : { 'Cache-Control': 'public, max-age=31536000, immutable' });
 }

@@ -294,13 +294,17 @@ object Nucleo {
     /** Si tiene que seguir viva: hay un viaje, está el auto, o se está esperando a Android Auto (sin GPS, para no gastar). */
     fun hacenFalta() = viaje != null || autoConectado || (ajustes.asistente && (ajustes.iniciarAuto || ajustes.iniciarObd && ajustes.obdEquipo != null || ajustes.iniciarMov))
 
+    /** Con el aviso a la vista: siempre que esté haciendo algo, y mientras espera, si la persona no lo ocultó. */
+    fun conServicio() = viaje != null || autoConectado || cedido || maxOf(hueleObd, hueleGps) > SystemClock.elapsedRealtime() || ajustes.avisoEspera
+
     /** Prende y apaga lo que haga falta: el GPS y el servicio. */
     fun acomodar() = h.post {
         val t = SystemClock.elapsedRealtime(); sensores.prender(mirando.isNotEmpty() || viaje != null || t < hueleGps)
+        Actividad.poner(ctx, ajustes.asistente && (ajustes.iniciarMov || ajustes.iniciarObd && ajustes.obdEquipo != null))
         olfato.prestar(viaje == null && !conectado && ajustes.asistente && (ajustes.iniciarMov || ajustes.iniciarObd && ajustes.obdEquipo != null))
         // El OBD2 se busca sólo con el auto, un viaje o la app a la vista: todo el día gastaría batería.
         if (hayObd && !cedido && (viaje != null || conectado || mirando.isNotEmpty() || t < hueleObd)) obd.arrancar() else obd.parar()
-        if (hacenFalta()) { Servicio.prender(ctx); Vigia.programar(ctx) } else { Servicio.apagar(ctx); Vigia.apagar(ctx) }
+        if (hacenFalta()) { if (conServicio()) Servicio.prender(ctx) else Servicio.apagar(ctx); Vigia.programar(ctx) } else { Servicio.apagar(ctx); Vigia.apagar(ctx) }
         // Grabando, el procesador no se duerme con la pantalla apagada.
         if (viaje != null || t < maxOf(hueleObd, hueleGps)) { if (!despierto.isHeld) despierto.acquire() } else if (despierto.isHeld) despierto.release()
     }
@@ -309,9 +313,24 @@ object Nucleo {
      * Una señal de que quizás empezó un viaje ([Olfato]): se mira el OBD2 un par de minutos y la velocidad por un rato
      * corto. Si no era nada se apaga todo, y la próxima señal espera: caminando por la casa el sensor también avisa.
      */
+    fun senal(por: String) = h.post { oler(por) }
+
+    /** Android dice que va en un vehículo, y todavía no dijo lo contrario. */
+    private var enVehiculo = false
+    /** Desde cuándo camina. */
+    private var tPie = 0L
+    fun actividad(q: Actividad.Que, entra: Boolean, hace: Long) = h.post {
+        when (q) {
+            Actividad.Que.VEHICULO -> { enVehiculo = entra; if (entra) { tPie = 0; if (hace < 10 * 60_000L) oler("vehículo") } }
+            // Se bajó: si había dicho que no era su auto, el próximo puede serlo.
+            Actividad.Que.A_PIE -> if (entra) { enVehiculo = false; tPie = pared() - hace; callado = 0; if (viaje == null) dejarDeOler() }
+            // Un semáforo largo también es estar quieto: el viaje lo cierra el tiempo sin andar, no esto.
+            Actividad.Que.QUIETO -> if (entra && viaje == null && hace < 10 * 60_000L) { enVehiculo = false; if (hueleGps > 0) dejarDeOler() }
+        }
+    }
     private fun oler(por: String) {
         val t = SystemClock.elapsedRealtime(); if (viaje != null || conectado || !ajustes.asistente || t < maxOf(hueleObd, hueleGps)) return
-        val seguro = por == "Bluetooth del auto" || por == "otra app"; if (!seguro && tOlio > 0 && t - tOlio < 3 * 60_000) return
+        val seguro = por == "Bluetooth del auto" || por == "otra app" || por == "vehículo"; if (!seguro && tOlio > 0 && t - tOlio < 3 * 60_000) return
         tOlio = t; rapido = 0
         if (ajustes.iniciarObd && ajustes.obdEquipo != null && !emulador) hueleObd = t + 150_000
         if (ajustes.iniciarMov && t > callado) hueleGps = t + if (seguro) 120_000 else 45_000
@@ -319,7 +338,7 @@ object Nucleo {
         android.util.Log.i("Nucleo", "Puede ser un viaje: $por"); obd.reintentar(); acomodar()
     }
     /** Un celu sin el sensor de movimiento: se mira cada tanto, cuando suena la alarma de [Vigia]. */
-    fun alarma() { if (!olfato.conSensor) oler("reloj"); Nube.cadaTanto(30 * 60_000) }
+    fun alarma() { if (enVehiculo) oler("sigue en un vehículo") else if (!Actividad.activa && !olfato.conSensor) oler("reloj"); Nube.cadaTanto(30 * 60_000) }
     private fun dejarDeOler() { if (hueleObd == 0L && hueleGps == 0L) return; hueleObd = 0; hueleGps = 0; acomodar() }
 
     /** Contesta «¿era tu auto?», con el viaje en marcha o ya terminado. */
@@ -689,7 +708,7 @@ object Nucleo {
         val enAuto = conectado || motor; val cortado = v.corte?.get(0)?.let { ahora - it.toLong() }
         // Se cayó el OBD2 pero se sigue andando a velocidad de auto: es el mismo viaje, y ahora termina cuando deje de andar.
         if (cortado != null && !enAuto && v.origen != Origen.AUTO && (vel ?: 0.0) >= ReglasViaje.DE_AUTO) { v.corte = null; ajustes.corte = null; v.huboAuto = false; Registro.evento("Sin OBD2, pero se sigue andando") }
-        else if (!enAuto && cortado == null && !v.huboAuto && v.origen != Origen.MANO) { if (ahora - v.ultimoAuto >= ReglasViaje.SIN_ANDAR) { v.corte = v.fotoAuto; cerrar(aMano = false) } }
+        else if (!enAuto && cortado == null && !v.huboAuto && v.origen != Origen.MANO) { if (ahora - v.ultimoAuto >= ReglasViaje.sinAndar(Actividad.activa, tPie > v.ultimoAuto, ajustes.espera)) { v.corte = v.fotoAuto; cerrar(aMano = false) } }
         else if (ReglasViaje.termino(enAuto, cortado, ajustes.espera, ahora - v.ultimoMov)) cerrar(aMano = false)
     }
 
@@ -737,9 +756,10 @@ object Nucleo {
         if (ajustes.iniciarAuto && conectado && !paradoAMano && !terminoSolo) return abrir(Origen.AUTO)
         if (motor && ajustes.iniciarObd && !mismaMarcha()) return abrir(Origen.OBD)
         // Unos segundos seguidos: el GPS recién prendido puede inventar una velocidad.
-        val gps = datos.leer(Clave.VELOCIDAD, Fuente.GPS)?.valor ?: 0.0; rapido = if (gps >= ReglasViaje.DE_AUTO) rapido + 1 else 0
+        val gps = datos.leer(Clave.VELOCIDAD, Fuente.GPS)?.valor ?: 0.0; rapido = if (gps >= if (enVehiculo) ReglasViaje.A_PIE else ReglasViaje.DE_AUTO) rapido + 1 else 0
         // Recién frenado a mano no se vuelve a preguntar: fue la persona la que no quiso grabar.
-        if (rapido >= 8 && ajustes.iniciarMov && !conectado && !motor && t > callado && pared() - tFrenado > 30 * 60_000) { rapido = 0; abrir(Origen.MOVIMIENTO) }
+        // Si Android ya dijo que es un vehículo, alcanza con ver que anda.
+        if (rapido >= (if (enVehiculo) 4 else 8) && ajustes.iniciarMov && !conectado && !motor && t > callado && pared() - tFrenado > 30 * 60_000) { rapido = 0; abrir(Origen.MOVIMIENTO) }
     }
     /** El motor no se apagó desde que la persona frenó el viaje: no quiere grabar éste. */
     private fun mismaMarcha(): Boolean {

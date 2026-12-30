@@ -33,7 +33,9 @@ export const servidor = createServer(async (q, r) => {
   const u = new URL(q.url, 'http://x'), manda = (c, t, tipo = 'application/json; charset=utf-8', mas = {}) => { r.writeHead(c, { 'Content-Type': tipo, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...mas }); r.end(t); };
   try {
     frenar(q, 'todo', 600);
-    if (u.pathname === '/admin' || u.pathname.startsWith('/admin/')) return await panel(q, r, u, { json, manda });
+    // El panel, en su dirección o, sin una, en /admin/. Desde la suya no se llega a nada más.
+    if (config.panel && q.headers.host?.toLowerCase() === config.panel) return await panel(q, r, u, u.pathname.slice(1), { json, manda });
+    if (u.pathname === '/admin' || u.pathname.startsWith('/admin/')) return config.panel ? manda(301, '', 'text/plain', { Location: `https://${config.panel}/` }) : u.pathname === '/admin' ? manda(301, '', 'text/plain', { Location: '/admin/' }) : await panel(q, r, u, u.pathname.slice(7), { json, manda });
     if (q.method === 'GET' && Object.hasOwn(PAGINAS, u.pathname)) return manda(200, PAGINAS[u.pathname], 'text/html; charset=utf-8', { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", 'Cache-Control': 'public, max-age=600' });
     const k = `${q.method} ${u.pathname}`, f = RUTAS[k];
     if (f) return manda(200, JSON.stringify(await f(q, ABIERTAS.has(k) ? null : deLlave(q.headers.authorization)) ?? {}));

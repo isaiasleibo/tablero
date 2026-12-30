@@ -13,10 +13,11 @@ object Permisos {
         "ubicacion" -> arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         "siempre" -> if (Build.VERSION.SDK_INT >= 29) arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else emptyArray()
         "bluetooth" -> if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN) else emptyArray()
+        "actividad" -> if (Build.VERSION.SDK_INT >= 29) arrayOf(Manifest.permission.ACTIVITY_RECOGNITION) else emptyArray()
         "auto" -> LectorAuto.PERMISOS
         else -> emptyArray()
     }
-    private val nombres = listOf("avisos" to "Notificaciones", "ubicacion" to "Ubicación", "siempre" to "Ubicación siempre", "bluetooth" to "Bluetooth", "auto" to "Datos del auto", "bateria" to "Batería libre")
+    private val nombres = listOf("avisos" to "Notificaciones", "ubicacion" to "Ubicación", "siempre" to "Ubicación siempre", "actividad" to "Actividad física", "bluetooth" to "Bluetooth", "auto" to "Datos del auto", "bateria" to "Batería libre")
 
     fun tiene(c: Context, id: String): Boolean =
         if (id == "bateria") c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)

@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Saber si se va en un vehículo sin usar la ubicación. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="com.google.android.gms.permission.ACTIVITY_RECOGNITION" android:maxSdkVersion="28" />
 
     <!-- El adaptador OBD2, por Bluetooth o por Wi-Fi. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -109,6 +112,9 @@
         <receiver android:name=".AvisoCarga" android:exported="false" />
         <receiver android:name=".AvisoViaje" android:exported="false" />
         <receiver android:name=".nucleo.Vigia" android:exported="false" />
+        <receiver android:name=".nucleo.AvisoActividad" android:exported="false" />
+        <!-- Lo manda el Bluetooth de Android, que es otro usuario del sistema: por eso va abierto. Ninguna app puede fingirlo. -->
+        <receiver android:name=".nucleo.AutoCerca" android:exported="true"><intent-filter><action android:name="android.bluetooth.device.action.ACL_CONNECTED" /></intent-filter></receiver>
         <service android:name=".nucleo.NubeTrabajo" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".nucleo.VigiaTrabajo" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 

@@ -3,7 +3,7 @@ import clavesKt from '../../android/app/src/main/java/com/tablero/app/nucleo/Dat
 
 const claves = [...clavesKt.matchAll(/^ {4}[A-Z_0-9]+\("(\w+)", "([^"]+)", "([^"]*)"(?:, (\d))?/gm)].map(([, id, nombre, unidad, d]) => ({ id, nombre, unidad, decimales: Number(d ?? 0) }));
 export async function pedir(ruta, o) {
-  const r = await fetch(`/admin/${ruta}`, o), d = await r.json().catch(() => ({}));
+  const r = await fetch(ruta, o), d = await r.json().catch(() => ({}));
   if (r.status === 401 && ruta !== 'entrar') location.reload();
   if (!r.ok) throw new Error(d.error ?? 'El servidor no contestó.'); return d;
 }
@@ -11,7 +11,7 @@ let c = null, auto = null;
 /** De qué cuenta se está hablando, y si se mira un auto solo. */
 export const usar = (cuenta, unAuto = null) => { c = cuenta; auto = unAuto; };
 const mios = () => (c?.viajes ?? []).filter((v) => !auto || v.auto === auto), recorridos = async (ids, tope) => (await pedir(`api/${c.id}/puntos?v=${ids.join()}&tope=${tope}`)).puntos;
-export const urlRegistro = (id) => `/admin/api/${c.id}/registro/${id}`, urlSuelto = (s) => `/admin/api/${c.id}/suelto/${s.de}/${s.inicio}`;
+export const urlRegistro = (id) => `api/${c.id}/registro/${id}`, urlSuelto = (s) => `api/${c.id}/suelto/${s.de}/${s.inicio}`;
 /** El promedio de lo recorrido, con lo que gastó cada viaje. */
 export function promedio() { const l = mios().filter((v) => v.litros > 0 && v.km > 0), km = l.reduce((s, v) => s + v.km, 0); return km > 10 ? { valor: (l.reduce((s, v) => s + v.litros, 0) / km) * 100, medido: l.every((v) => v.medido), fuente: `De ${l.length} viajes` } : null; }
 

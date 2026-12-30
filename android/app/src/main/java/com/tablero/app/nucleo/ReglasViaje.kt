@@ -14,6 +14,10 @@ object ReglasViaje {
     const val A_PIE = 12.0
     /** Un viaje que empezó por moverse termina con este rato sin velocidad de auto: un embotellamiento o un semáforo largo duran menos. */
     const val SIN_ANDAR = 8 * 60_000L
+    /** Se bajó y camina: con esto alcanza. */
+    const val BAJO = 2 * 60_000L
+    /** Cuánto esperar sin velocidad de auto. Si Android avisa qué hace la persona, vale lo que eligió en Ajustes; si no, más, porque no se sabe si se bajó. */
+    fun sinAndar(avisa: Boolean, camina: Boolean, espera: Int) = if (!avisa) SIN_ANDAR else if (camina) minOf(BAJO, espera * 60_000L) else espera * 60_000L
 
     /**
      * Con Android Auto conectado el viaje nunca se cierra solo. Si se desconectó hace `desconectadoMs`, se

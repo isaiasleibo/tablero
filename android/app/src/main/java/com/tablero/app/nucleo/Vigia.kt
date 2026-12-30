@@ -20,7 +20,7 @@ class Vigia : BroadcastReceiver() {
             Nucleo.iniciar(c)
             Nucleo.h.post {
                 if (!Nucleo.hacenFalta()) return@post
-                Servicio.prender(c.applicationContext)
+                if (Nucleo.conServicio()) Servicio.prender(c.applicationContext)
                 Servicio.actualizar() // también repone la notificación si la deslizaron
                 programar(c); Nucleo.alarma()
             }

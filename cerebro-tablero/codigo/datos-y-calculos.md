@@ -33,3 +33,12 @@
 - **El detalle de un viaje** (`Detalle`): al terminar, el registro por segundo se resume en unos pocos KB (`files/detalles/<id>.gz`) que quedan para siempre, porque el registro dura 40 viajes. Va a los otros celus con el recorrido (`/api/viaje/<uid>/detalle`). Sin registro ni resumen, se hace con los puntos y sin motor. La potencia es el par informado (PID 62 y 63) por las vueltas. Frenada fuerte: más de 11 km/h por segundo, sostenida dos segundos; acelerada fuerte, más de 9.
 - **De dónde salió el consumo de un viaje** (`Viaje.deDonde`): la fuente que contó más litros; es «Medido» si lo medido llega al 95 %. Antes mandaba la del último segundo.
 - **Una carga se compara con el nivel de justo antes** (el filtrado, que baja con lo que se gasta), no con el de la última vez que estuvo quieto: el 30/12 había quedado viejo de dos viajes y daba 29 litros en vez de 36.
+
+## Darse cuenta de que empezó un viaje
+
+- **Con Android Auto o el OBD2**, enseguida. Sin ellos, por movimiento, y ahí pregunta si es el auto.
+- **`Actividad`** (3.7.0, pedido de Isaías): la Transition API de Google avisa «en un vehículo», «a pie» y «quieto» con los sensores de bajo consumo, sin ubicación, y levanta la app aunque esté cerrada. Tarda entre uno y tres minutos, así que ese comienzo se pierde. Se suman las señales que no gastan: el Bluetooth del auto (`AutoCerca`, también con la app cerrada), el cargador, y las ubicaciones de otras apps.
+- Al avisar «vehículo» se prende el GPS dos minutos: con 4 segundos a más de 12 km/h empieza a grabar. Si no se mueve, se apaga, y la alarma vuelve a mirar cada diez minutos mientras siga en el vehículo.
+- **El final** de un viaje por movimiento usa el tiempo de «Terminar al apagar el auto»; si la persona camina, dos minutos. Al caminar también se olvida el «no era mi auto»: se bajó del colectivo y el próximo puede ser el suyo.
+- **Sin el permiso «Actividad física» o sin servicios de Google** queda lo de antes: el sensor de movimiento y 8 minutos para cerrar.
+- **El aviso «Esperando un viaje» se puede ocultar** (`avisoEspera`): sin él no hay servicio mientras espera, y a la app la despiertan Android y la alarma. `Nucleo.conServicio` dice cuándo va. Grabando va siempre.

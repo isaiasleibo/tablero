@@ -12,6 +12,8 @@ class Ajustes(ctx: Context) {
     /** También sin Android Auto: al andar el motor con el OBD2, y al moverse a velocidad de auto (ahí se pregunta). */
     var iniciarObd get() = b("iniciarObd", true); set(v) = pon("iniciarObd", v)
     var iniciarMov get() = b("iniciarMov", true); set(v) = pon("iniciarMov", v)
+    /** El aviso fijo «Esperando un viaje». Sin él, mientras espera, la app no tiene nada que la mantenga viva: la despiertan Android y la alarma. */
+    var avisoEspera get() = b("avisoEspera", true); set(v) = pon("avisoEspera", v)
     /** Cuántos minutos esperar, después de desconectar Android Auto, antes de cerrar el viaje. */
     var espera get() = p.getInt("espera", 5); set(v) = p.edit { putInt("espera", v) }
     /** Cómo estaba el viaje al desconectar: si no se vuelve a conectar, termina ahí. */

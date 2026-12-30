@@ -206,7 +206,7 @@ class Puente : Plugin() {
 
     /* ---------- ajustes ---------- */
 
-    private fun ajustesJson() = n.ajustes.let { js("iniciarAuto" to it.iniciarAuto, "iniciarObd" to it.iniciarObd, "iniciarMov" to it.iniciarMov, "espera" to it.espera, "avisarCarga" to it.avisarCarga, "tema" to it.tema, "asistente" to it.asistente, "tactil" to it.tactil, "rango" to it.rango) }
+    private fun ajustesJson() = n.ajustes.let { js("iniciarAuto" to it.iniciarAuto, "iniciarObd" to it.iniciarObd, "iniciarMov" to it.iniciarMov, "avisoEspera" to it.avisoEspera, "espera" to it.espera, "avisarCarga" to it.avisarCarga, "tema" to it.tema, "asistente" to it.asistente, "tactil" to it.tactil, "rango" to it.rango) }
     @PluginMethod fun ajustes(c: PluginCall) = c.resolve(ajustesJson())
     @PluginMethod fun actualizarClima(c: PluginCall) = c.probar { Clima.ya() }
     @PluginMethod fun buscarVersion(c: PluginCall) = fondo(c) { try { Version.ya(context) } catch (e: Exception) { throw Aviso("No se pudo preguntar. Fijate si hay internet.") }; js("hay" to (Version.nueva(context) != null)) }
@@ -214,7 +214,7 @@ class Puente : Plugin() {
     @PluginMethod fun ponerAjuste(c: PluginCall) = c.probar {
         val a = n.ajustes; fun si() = c.getBoolean("valor")!!
         when (c.getString("cual")) {
-            "iniciarAuto" -> a.iniciarAuto = si(); "iniciarObd" -> a.iniciarObd = si(); "iniciarMov" -> a.iniciarMov = si(); "avisarCarga" -> a.avisarCarga = si(); "asistente" -> a.asistente = si(); "tactil" -> com.tablero.app.auto.ServicioTactil.prender(context, si())
+            "iniciarAuto" -> a.iniciarAuto = si(); "iniciarObd" -> a.iniciarObd = si(); "iniciarMov" -> a.iniciarMov = si(); "avisoEspera" -> a.avisoEspera = si(); "avisarCarga" -> a.avisarCarga = si(); "asistente" -> a.asistente = si(); "tactil" -> com.tablero.app.auto.ServicioTactil.prender(context, si())
             "espera" -> a.espera = c.getInt("valor")!!.coerceIn(1, 60); "rango" -> a.rango = c.getInt("valor")!!.takeIf { it in Nucleo.RANGOS } ?: 300; "tema" -> a.tema = c.getString("valor")!!
             else -> throw Aviso("Ajuste desconocido")
         }

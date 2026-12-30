@@ -1,8 +1,6 @@
 package com.tablero.app.nucleo
 
 import android.annotation.SuppressLint
-import android.bluetooth.BluetoothClass
-import android.bluetooth.BluetoothDevice
 import android.content.*
 import android.hardware.*
 import android.location.*
@@ -10,8 +8,9 @@ import android.os.*
 
 /**
  * Se da cuenta de que quizás empezó un viaje, sin tener el GPS ni el Bluetooth trabajando todo el día. Espera señales que
- * no gastan: el sensor de movimiento del celu (que avisa aunque esté dormido), que se conecte el Bluetooth del auto, que
- * se enchufe a cargar, o que otra app vea que nos movemos. Recién con una, [Nucleo] mira un rato el OBD2 y la velocidad.
+ * no gastan: que Android diga que se va en un vehículo ([Actividad]), que se conecte el Bluetooth del auto ([AutoCerca]), que
+ * se enchufe a cargar, o que otra app vea que nos movemos. El sensor de movimiento queda para los celus donde Android no
+ * avisa: salta con cada caminata, y cada vez se prendía el GPS. Recién con una, [Nucleo] mira un rato el OBD2 y la velocidad.
  */
 class Olfato(private val ctx: Context, private val h: Handler, private val huele: (String) -> Unit) {
     private val sm = ctx.getSystemService(SensorManager::class.java); private val lm = ctx.getSystemService(LocationManager::class.java)
@@ -21,17 +20,10 @@ class Olfato(private val ctx: Context, private val h: Handler, private val huele
 
     // Avisa una sola vez y se apaga: se vuelve a armar cuando hace falta.
     private val alMoverse = object : TriggerEventListener() { override fun onTrigger(e: TriggerEvent?) { h.post { armado = false; if (atento) { huele("movimiento"); h.postDelayed({ armar() }, REARMA) } } } }
-    private fun armar() { if (atento && !armado && sensor != null) armado = sm.requestTriggerSensor(alMoverse, sensor) }
+    private fun armar() { if (Actividad.activa) { if (armado) { sensor?.let { sm.cancelTriggerSensor(alMoverse, it) }; armado = false } } else if (atento && !armado && sensor != null) armado = sm.requestTriggerSensor(alMoverse, sensor) }
 
     private val alPasar = object : BroadcastReceiver() {
-        @SuppressLint("MissingPermission")
-        override fun onReceive(c: Context, i: Intent) {
-            if (i.action == Intent.ACTION_POWER_CONNECTED) { h.post { huele("cargador") }; return }
-            @Suppress("DEPRECATION") val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
-            // Sólo un auto: unos auriculares o un reloj se conectan a cada rato.
-            val clase = runCatching { d?.bluetoothClass?.deviceClass }.getOrNull()
-            if (clase == BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO || clase == BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE) { Nucleo.ver(Huellas.BLUETOOTH, d?.address); h.post { huele("Bluetooth del auto") } }
-        }
+        override fun onReceive(c: Context, i: Intent) { h.post { huele("cargador") } }
     }
     /** Las ubicaciones que piden otras apps, como la de mapas: escucharlas no gasta nada. */
     private val dePaso = object : LocationListener {
@@ -46,7 +38,7 @@ class Olfato(private val ctx: Context, private val h: Handler, private val huele
         atento = si
         if (si) {
             armar()
-            runCatching { ctx.registerReceiver(alPasar, IntentFilter(BluetoothDevice.ACTION_ACL_CONNECTED).apply { addAction(Intent.ACTION_POWER_CONNECTED) }, null, h) }
+            runCatching { ctx.registerReceiver(alPasar, IntentFilter(Intent.ACTION_POWER_CONNECTED), null, h) }
             runCatching { lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 20_000, 200f, dePaso, h.looper) }
         } else {
             sensor?.let { sm.cancelTriggerSensor(alMoverse, it) }; armado = false

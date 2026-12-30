@@ -77,6 +77,36 @@ class InicioSoloTest {
         en { n.ajustes.iniciarMov = false; n.ajustes.obdEquipo = null }; pasan(200); oler("Bluetooth del auto"); assertEquals(0L, leer("hueleGps")); gps = 60.0; pasan(30); assertNull("apagado en Ajustes", n.viaje)
     }
 
+    private fun hace(q: Actividad.Que, entra: Boolean = true, ms: Long = 0) { n.actividad(q, entra, ms); en { } }
+    /** En la compu no están los servicios de Google: se hace de cuenta que ya aceptaron. */
+    private fun avisa(si: Boolean) { for ((c, v) in listOf("activa" to si, "pedida" to if (si) android.os.SystemClock.elapsedRealtime() else 0L)) Actividad::class.java.getDeclaredField(c).apply { isAccessible = true }.set(Actividad, v) }
+
+    @Test fun `Android avisa que va en un vehículo, y recién ahí se prende el GPS`() {
+        avisa(true); try {
+            // Caminar no prende nada. En el vehículo sí, y empieza aunque vaya despacio, por una calle con tránsito.
+            hace(Actividad.Que.A_PIE); assertEquals(0L, leer("hueleGps")); gps = 5.0; pasan(120); assertNull(n.viaje)
+            hace(Actividad.Que.VEHICULO, ms = 60_000); assertTrue(leer("hueleGps") as Long > 0); assertTrue(n.conServicio()); gps = 18.0; pasan(6); val v = n.viaje!!; assertEquals(Origen.MOVIMIENTO, v.origen); assertEquals("pregunta igual", 1, v.duda)
+            gps = 50.0; pasan(200); gps = 0.0; hace(Actividad.Que.QUIETO); pasan(280); assertSame("una parada corta, con el ajuste en 5 minutos", v, n.viaje); gps = 50.0; pasan(60); val km = v.km
+            // Se baja y camina: cierra a los dos minutos, y lo que caminó no cuenta.
+            gps = 4.0; pasan(20); hace(Actividad.Que.VEHICULO, false); pasan(30); hace(Actividad.Que.A_PIE, ms = 20_000); pasan(60); assertSame(v, n.viaje); pasan(20); assertNull(n.viaje); assertEquals(km, n.dudas.single()["km"] as Double, 0.1)
+            // Un aviso viejo, que llegó tarde, no prende el GPS.
+            pasan(200); hace(Actividad.Que.VEHICULO, ms = 20 * 60_000L); assertEquals(0L, leer("hueleGps"))
+        } finally { avisa(false); hace(Actividad.Que.A_PIE) }
+    }
+
+    @Test fun `quieto en el auto apaga el GPS, y baja del colectivo a su auto`() {
+        avisa(true); try {
+            hace(Actividad.Que.VEHICULO); assertTrue(leer("hueleGps") as Long > 0); gps = 0.0; pasan(160); assertEquals("nadie se movió", 0L, leer("hueleGps"))
+            en { n.alarma() }; assertTrue("sigue en el vehículo: mira de nuevo", leer("hueleGps") as Long > 0 || leer("tOlio") as Long > 0); gps = 40.0; pasan(10); val v = n.viaje!!; n.confirmarViaje(v.id, false); en { }; assertNull(n.viaje); pasan(300); assertNull("sigue en el colectivo", n.viaje)
+            gps = 4.0; hace(Actividad.Que.A_PIE); pasan(200); hace(Actividad.Que.VEHICULO); gps = 40.0; pasan(10); assertNotNull("ahora puede ser el suyo", n.viaje)
+        } finally { avisa(false); hace(Actividad.Que.A_PIE) }
+    }
+
+    @Test fun `el aviso de espera se puede ocultar, y grabando se ve siempre`() {
+        assertTrue(n.conServicio()); n.ajustes.avisoEspera = false; assertFalse(n.conServicio()); assertTrue("la alarma sigue", n.hacenFalta()); gps = 45.0; pasan(12); assertNotNull(n.viaje); assertTrue(n.conServicio())
+        assertEquals(8 * 60_000L, ReglasViaje.sinAndar(false, true, 2)); assertEquals(60_000L, ReglasViaje.sinAndar(true, true, 1)); assertEquals(600_000L, ReglasViaje.sinAndar(true, false, 10))
+    }
+
     private fun otro(nombre: String, marca: String? = null, modelo: String? = null) = n.base.guardarAuto(null, ContentValues().apply { put("nombre", nombre); put("marca", marca); put("modelo", modelo); put("tanque", 45.0) })
     private fun ver(t: String, x: String) { n.ver(t, x); en { } }
     private fun salir() { gps = 50.0; rpm = 1500.0; pasan(60) }

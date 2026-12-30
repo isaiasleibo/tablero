@@ -4,7 +4,7 @@ import '../estilos.css';
 import './panel.css';
 import { inicial } from '../lib/puente.js';
 import { duracion, fechaCorta, hora, num, dia, COMBUSTIBLES } from '../lib/formato.js';
-import { Andar, Bloque, Datos, Encabezado, Explica, Fila, Icono, Linea, Lista, Numero, Opciones, Redonda, Rollo, Titulo, Vacio } from '../piezas.jsx';
+import { Andar, Bloque, Boton, Datos, Encabezado, Explica, Fila, Icono, Linea, Lista, Numero, Opciones, Redonda, Rollo, Titulo, Vacio } from '../piezas.jsx';
 import { Encima } from '../encima.jsx';
 import { ElDia, Repetir, UnViaje, Viajes } from '../Viajes.jsx';
 import { Consumos } from '../Consumo.jsx';
@@ -16,14 +16,20 @@ const hace = (t) => { const m = (Date.now() - t) / 60000; return !t ? 'Nunca' : 
 const TONOS = ['#2EC4D6', '#B3A3FF', '#4FD07A', '#FFB84D', '#6DB4FF', '#FF7A70'], tono = (id) => TONOS[parseInt(id.slice(0, 6), 16) % TONOS.length];
 const Cara = ({ c, t = 44 }) => <span className="cara" style={{ '--c': tono(c.id), width: t, height: t, fontSize: t * 0.42 }}>{c.nombre[0]?.toUpperCase()}</span>;
 
-function Entrar({ google }) {
-  const r = useRef(null), [e, pon] = useState('');
+function Entrar({ google, clave }) {
+  const r = useRef(null), [e, pon] = useState(''), [va, ponVa] = useState(false), [ve, ver] = useState(false);
+  const entrar = async (x) => { ponVa(true); pon(''); try { await pedir('entrar', { method: 'POST', body: JSON.stringify(x) }); location.reload(); } catch (z) { pon(z.message); ponVa(false); } };
   useEffect(() => {
     if (!google) return; const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client';
-    s.onload = () => { window.google.accounts.id.initialize({ client_id: google, callback: async (x) => { try { await pedir('entrar', { method: 'POST', body: JSON.stringify({ token: x.credential }) }); location.reload(); } catch (z) { pon(z.message); } } }); window.google.accounts.id.renderButton(r.current, { theme: 'filled_black', size: 'large', shape: 'pill', locale: 'es' }); };
-    s.onerror = () => pon('No se pudo cargar el ingreso con Google.'); document.head.append(s);
+    s.onload = () => { window.google.accounts.id.initialize({ client_id: google, callback: (x) => entrar({ token: x.credential }) }); window.google.accounts.id.renderButton(r.current, { theme: document.documentElement.dataset.tema === 'claro' ? 'outline' : 'filled_black', size: 'large', shape: 'rectangular', logo_alignment: 'center', width: Math.min(340, innerWidth - 48), locale: 'es' }); };
+    document.head.append(s);
   }, []);
-  return <main className="entrar"><Icono n="tablero" t={64} style={{ color: 'var(--turquesa)' }} /><h1 className="t-enorme">Tablero</h1><Explica>El panel de quien hace la app.</Explica><div ref={r} style={{ minHeight: 44 }} />{e && <p style={{ color: 'var(--error)' }}>{e}</p>}{!google && <Explica>Falta configurar el ingreso con Google.</Explica>}</main>;
+  return <main className="entrar"><div className="entrar-caja"><Icono n="tablero" t={60} style={{ color: 'var(--turquesa)', margin: '0 auto' }} /><h1 className="t-enorme">Tablero</h1>
+    {clave && <form onSubmit={(x) => { x.preventDefault(); const d = new FormData(x.currentTarget); entrar({ usuario: d.get('usuario'), clave: d.get('clave') }); }}>
+      <label className="campo"><span className="caja"><span className="etiqueta">Usuario</span><span className="renglon"><input name="usuario" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck="false" required autoFocus /></span></span></label>
+      <label className="campo"><span className="caja"><span className="etiqueta">Contraseña</span><span className="renglon"><input name="clave" type={ve ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" required /><button type="button" className="t-chico gris" onClick={() => ver(!ve)}>{ve ? 'Ocultar' : 'Ver'}</button></span></span></label>
+      {e && <p className="mal" role="alert">{e}</p>}<Boton disabled={va}>{va ? 'Entrando…' : 'Entrar'}</Boton></form>}
+    {clave && google && <div className="o"><span>o</span></div>}{google && <div className="con-google" ref={r} />}{!clave && e && <p className="mal" role="alert">{e}</p>}{!clave && !google && <Explica>Falta configurar cómo se entra.</Explica>}</div></main>;
 }
 
 /** Quiénes hay. El que anduvo último, primero. */
@@ -97,4 +103,4 @@ function Panel({ yo }) {
 
 await Promise.all([500, 600, 700].map((p) => document.fonts.load(`${p} 14px Inter`)));
 const s = await pedir('api/sesion');
-createRoot(document.getElementById('app')).render(s.yo ? <Panel yo={s.yo} /> : <Entrar google={s.google} />);
+createRoot(document.getElementById('app')).render(s.yo ? <Panel yo={s.yo} /> : <Entrar google={s.google} clave={s.clave} />);

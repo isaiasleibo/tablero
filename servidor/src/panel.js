@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { scryptSync, timingSafeEqual } from 'node:crypto';
 import { config } from './config.js';
 import { azar, hace, todos, uno } from './base.js';
 import { Falla, quien } from './cuentas.js';
@@ -14,7 +15,14 @@ import { MOTIVOS, leerArchivo, leerSuelto } from './sincro.js';
  */
 const CARPETA = new URL('../panel/', import.meta.url), TIPOS = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', ttf: 'font/ttf', json: 'application/json', svg: 'image/svg+xml' };
 const galleta = (q) => /(?:^|; )tablero=([0-9a-f]{64})/.exec(q.headers.cookie ?? '')?.[1];
-const sesion = (q) => { const k = galleta(q), s = k && uno('SELECT * FROM sesion WHERE id=? AND vence>?', k, Date.now()); return s && config.admins.includes(s.email) ? s : null; };
+const sesion = (q) => { const k = galleta(q), s = k && uno('SELECT * FROM sesion WHERE id=? AND vence>?', k, Date.now()); return s && (config.admins.includes(s.email) || conClave() && s.email === conClave()) ? s : null; };
+/** Cómo se anota la sesión de quien entró con contraseña: al cambiarla, las de antes dejan de valer. */
+const conClave = () => (config.usuario && config.clave ? `usuario:${config.usuario}:${config.clave.slice(-12)}` : null);
+function esLaClave(usuario, clave) {
+  if (!conClave() || typeof usuario !== 'string' || typeof clave !== 'string' || clave.length > 200) return false;
+  const [sal, huella] = config.clave.split('.').map((x) => Buffer.from(x ?? '', 'hex')), va = scryptSync(clave, sal, 32);
+  return huella.length === 32 && timingSafeEqual(va, huella) && usuario.trim().toLowerCase() === config.usuario;
+}
 const SEGURA = { 'Content-Security-Policy': "default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://tiles.openfreemap.org https://accounts.google.com; worker-src blob:; child-src blob: https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'strict-origin-when-cross-origin' };
 
 const objetos = (c, tipo) => todos('SELECT uid, datos FROM objeto WHERE cuenta=? AND tipo=? AND borrado=0', c, tipo).map((o) => ({ ...JSON.parse(o.datos), uid: o.uid }));
@@ -51,16 +59,19 @@ function cuenta(c) {
 }
 
 /** `p` es lo pedido, sin la barra del principio: el panel puede estar en su propia dirección o adentro de otra. */
-export async function panel(q, r, u, p, { json, manda }) {
+export async function panel(q, r, u, p, { json, manda, frenar }) {
   const da = (x, mas) => manda(200, JSON.stringify(x), undefined, mas);
   if (p === 'entrar' && q.method === 'POST') {
-    const g = await quien((await json(q)).token); if (!config.admins.includes(g.email)) throw new Falla(403, 'Esa cuenta no puede entrar acá.');
-    const id = azar(32); hace('DELETE FROM sesion WHERE vence<?', Date.now()); hace('INSERT INTO sesion VALUES(?, ?, ?)', id, g.email, Date.now() + 30 * 864e5);
+    // Pocos intentos por minuto: adivinar una contraseña así llevaría siglos.
+    frenar(q, 'panel', 6); const d = await json(q); let email;
+    if (d.token) { email = (await quien(d.token)).email; if (!config.admins.includes(email)) throw new Falla(403, 'Esa cuenta no puede entrar acá.'); }
+    else { if (!esLaClave(d.usuario, d.clave)) throw new Falla(403, 'El usuario o la contraseña no son correctos.'); email = conClave(); }
+    const id = azar(32); hace('DELETE FROM sesion WHERE vence<?', Date.now()); hace('INSERT INTO sesion VALUES(?, ?, ?)', id, email, Date.now() + 30 * 864e5);
     return da({}, { 'Set-Cookie': `tablero=${id}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000` });
   }
   if (p === 'salir' && q.method === 'POST') { const k = galleta(q); if (k) hace('DELETE FROM sesion WHERE id=?', k); return da({}, { 'Set-Cookie': 'tablero=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0' }); }
   if (q.method !== 'GET') throw new Falla(404, 'No existe.');
-  if (p === 'api/sesion') return da({ google: config.google || null, yo: sesion(q)?.email ?? null });
+  if (p === 'api/sesion') return da({ google: config.google || null, clave: !!conClave(), yo: sesion(q)?.email.replace(/^usuario:([^:]+):.*/, '$1') ?? null });
   if (!p.startsWith('api/')) return archivo(p, manda);
 
   if (!sesion(q)) throw new Falla(401, 'Hay que entrar.');

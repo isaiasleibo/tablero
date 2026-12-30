@@ -27,6 +27,7 @@
 
 ## El panel (admin.tablero.isaiasleibo.site)
 
+- **Se entra con usuario y contraseña, o con Google** (pedido de Isaías, 30/12/2026). En el `.env` del servidor están `PANEL_USUARIO` y `PANEL_CLAVE`, que es una huella y no la contraseña. Para cambiarla: `node clave.mjs usuario` en `servidor/`, y reiniciar; las sesiones de antes dejan de valer. Seis intentos por minuto.
 - Su dirección va en `PANEL`, en el `.env` del servidor; sin ella queda en `/admin/`. Para entrar con Google, la dirección tiene que estar en los orígenes del cliente web «Tablero servidor».
 - **Son las mismas pantallas de la app** (3.6.0): `src/panel/` arma tres columnas (cuentas, la persona, el día) con `Viajes`, `ElDia`, `UnViaje`, `Repetir`, `MasDatos` y `Consumos`. Lo que en la app contesta Android, acá lo contesta `src/panel/puente.js` con el servidor. Isaías lo pidió así: ver todo como lo ve el usuario. Un cambio en la app cambia el panel.
 - Lo que en el panel no va (borrar, compartir, anotar la aguja) se saca con `a.panel`.

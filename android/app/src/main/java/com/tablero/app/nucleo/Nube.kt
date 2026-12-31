@@ -200,7 +200,7 @@ object Nube {
             val (a, b) = l.flatMapIndexed { i, x -> l.drop(i + 1).map { x to it } }.firstOrNull { (x, y) -> mismos(x, y) } ?: break
             val (queda, va) = if (a.uid < b.uid) a to b else b to a
             base.writableDatabase.run { beginTransaction(); try {
-                for (t in listOf("viaje", "carga", "andado", "huella")) execSQL("UPDATE $t SET auto=${queda.id} WHERE auto=${va.id}")
+                execSQL("UPDATE OR IGNORE adaptador SET auto=${queda.id} WHERE auto=${va.id}"); for (t in listOf("viaje", "carga", "andado", "huella")) execSQL("UPDATE $t SET auto=${queda.id} WHERE auto=${va.id}")
                 val v = ContentValues(); if (queda.tanque == null) v.put("tanque", va.tanque); if (queda.cilindrada == null) v.put("cilindrada", va.cilindrada); if (queda.marca == null) v.put("marca", va.marca); if (queda.modelo == null) v.put("modelo", va.modelo); if (queda.anio == null) v.put("anio", va.anio); if (va.preferido) v.put("preferido", 1); v.put("nombre", queda.nombre)
                 update("auto", v, "id=?", arrayOf("${queda.id}")); delete("auto", "id=?", arrayOf("${va.id}")); setTransactionSuccessful() } finally { endTransaction() } }
             Nucleo.seUnieron(va.id, queda.id); hubo = true

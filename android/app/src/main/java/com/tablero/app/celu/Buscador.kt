@@ -11,7 +11,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 class Equipo(val nombre: String, val mac: String, val ble: Boolean, val vinculado: Boolean, val cerca: Boolean) {
     val parece get() = OBD.containsMatchIn(nombre)
-    val elegido get() = mac == Nucleo.ajustes.obdEquipo
+    /** De qué auto es: null, de ninguno. */
+    val deAutos get() = Nucleo.adaptadores.filter { it.mac == mac }.map { it.auto }
     private companion object { val OBD = Regex("obd|elm|v-?link|vgate|icar|carista|veepeak|scan", RegexOption.IGNORE_CASE) }
 }
 
@@ -61,9 +62,8 @@ class Buscador(c: Context) {
         ad!!.bondedDevices.forEach { sumar(it, true, it.type == BluetoothDevice.DEVICE_TYPE_LE) }
         return vistos.values.sortedWith(compareBy({ !it.parece }, { !it.cerca }, { it.nombre.lowercase() }))
     }
-    fun elegir(e: Equipo?) {
+    fun elegir(e: Equipo?, auto: Long?) {
         parar()
-        Nucleo.ajustes.obdEquipo = e?.mac ?: "wifi"; Nucleo.ajustes.obdNombre = e?.nombre ?: "Adaptador Wi-Fi"; Nucleo.ajustes.obdBle = e?.ble ?: false
-        Nucleo.reiniciarObd()
+        Nucleo.ponerAdaptador(auto, e?.mac ?: "wifi", e?.nombre ?: "Adaptador Wi-Fi", e?.ble ?: false)
     }
 }

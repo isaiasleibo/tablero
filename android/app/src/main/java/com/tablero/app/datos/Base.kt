@@ -12,6 +12,9 @@ class Auto(
     val combustible: String?, val tanque: Double?, val cilindrada: Double?, val preferido: Boolean = false, val uid: String = "",
 )
 
+/** El OBD2 de un auto: la dirección Bluetooth, o `wifi`; y cómo habla ese auto, para no probar todo de nuevo. El mismo puede estar en dos autos, si se pasa de uno a otro. */
+class Adaptador(val auto: Long, val mac: String, val nombre: String?, val ble: Boolean, val forma: Int = -1)
+
 /** Un renglón del recorrido. Los null son datos que en ese momento no estaban. */
 class Punto(
     val t: Long, val lat: Double?, val lon: Double?, val vel: Double?, val altura: Double?,
@@ -19,7 +22,7 @@ class Punto(
 )
 
 /** Todo queda acá, en el celu. No hay ninguna copia afuera. */
-class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db", null, 5) {
+class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db", null, 6) {
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true); db.enableWriteAheadLogging() }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -34,7 +37,7 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
         // Lo andado por minuto, se guarde o no como viaje: sin esto, los viajes cortos faltarían en el consumo.
         db.execSQL("CREATE TABLE andado(auto INTEGER REFERENCES auto(id) ON DELETE CASCADE, t INTEGER NOT NULL, km REAL, kmObd REAL, litrosObd REAL)")
         db.execSQL("CREATE INDEX andado_auto ON andado(auto, t)")
-        cuatro(db); cinco(db)
+        cuatro(db); cinco(db); seis(db)
     }
 
     /**
@@ -67,7 +70,10 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
         if (a < 3) { db.execSQL("ALTER TABLE viaje ADD COLUMN origen TEXT"); db.execSQL("ALTER TABLE viaje ADD COLUMN duda INTEGER DEFAULT 0") }
         if (a < 4) cuatro(db)
         if (a < 5) cinco(db)
+        if (a < 6) seis(db)
     }
+    /** La versión 6: cada auto con su adaptador OBD2. Es de este celu y no se sincroniza: cada uno se vincula por su cuenta. */
+    private fun seis(db: SQLiteDatabase) = db.execSQL("CREATE TABLE adaptador(auto INTEGER PRIMARY KEY REFERENCES auto(id) ON DELETE CASCADE, mac TEXT NOT NULL, nombre TEXT, ble INTEGER DEFAULT 0, forma INTEGER DEFAULT -1)")
     /**
      * La versión 5: se graban todos los trayectos y no se pregunta nada. `modo` dice cómo fue (vacío, en un vehículo; ver
      * [com.tablero.app.nucleo.Modo]), y un viaje sin auto es de un vehículo no identificado. Los que esperaban una respuesta quedan así.
@@ -82,6 +88,9 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
         if (!v.containsKey("nombre")) v.put("nombre", "Mi auto")
         return writableDatabase.insertOrThrow("auto", null, v)
     }
+    fun adaptadores(): List<Adaptador> = readableDatabase.rawQuery("SELECT * FROM adaptador ORDER BY auto", null).lista { Adaptador(it.l("auto")!!, it.s("mac")!!, it.s("nombre"), it.l("ble") == 1L, it.l("forma")?.toInt() ?: -1) }
+    fun ponerAdaptador(a: Adaptador) = writableDatabase.insertWithOnConflict("adaptador", null, ContentValues().apply { put("auto", a.auto); put("mac", a.mac); put("nombre", a.nombre); put("ble", if (a.ble) 1 else 0); put("forma", a.forma) }, SQLiteDatabase.CONFLICT_REPLACE)
+    fun sacarAdaptador(auto: Long) = writableDatabase.delete("adaptador", "auto=?", arrayOf("$auto"))
     /** De quién es cada huella. Con null, la comparten dos autos iguales. */
     fun huellas(): Map<String, Long?> = readableDatabase.rawQuery("SELECT * FROM huella", null).lista { it.s("clave")!! to it.l("auto") }.toMap()
     fun ponerHuella(clave: String, auto: Long?) = writableDatabase.insertWithOnConflict("huella", null, ContentValues().apply { put("clave", clave); put("auto", auto) }, SQLiteDatabase.CONFLICT_REPLACE)

@@ -24,7 +24,7 @@ class Ajustes(ctx: Context) {
     var espera get() = p.getInt("espera", 5); set(v) = p.edit { putInt("espera", v) }
     /** Cómo estaba el viaje al desconectar: si no se vuelve a conectar, termina ahí. */
     var corte get() = p.getString("corte", null); set(v) = p.edit { putString("corte", v) }
-    /** El adaptador OBD2: la dirección Bluetooth, `wifi`, o nada. */
+    /** El adaptador OBD2 único que había hasta la 4.1.0: al abrir la app pasa al auto en uso, y desde ahí cada auto tiene el suyo. */
     var obdEquipo get() = p.getString("obdEquipo", null); set(v) = p.edit { putString("obdEquipo", v) }
     var obdNombre get() = p.getString("obdNombre", null); set(v) = p.edit { putString("obdNombre", v) }
     var obdBle get() = b("obdBle", false); set(v) = pon("obdBle", v)

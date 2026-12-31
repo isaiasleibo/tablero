@@ -24,7 +24,14 @@
 - `Nucleo.rastro` recuerda dónde está parado. Con dos ubicaciones afuera de 60 m (o una con velocidad) prende el GPS y confirma con 150 m. Los últimos 3 minutos quedan guardados: **el trayecto empieza en la hora y el lugar en que salió**.
 - Sin aviso de Android, a más de 9 km/h es un vehículo y a menos, a pie. Si Android dice otra cosa después, se corrige el mismo trayecto (`convertir`).
 - Android obliga a mostrar la notificación «Esperando que salgas».
-- **El punto azul** es de Android 17 y ninguna app lo puede apagar. En algunos celus hay una llave en las Opciones de desarrollador («Status bar location indicator»; en /e/OS vuelve al reiniciar). La app lleva ahí, en Ajustes y en el asistente. En Samsung no hay forma, y no se ofrece. **Sin ver en el Xiaomi si la llave está.**
+- **El punto azul** es de Android 17 y ninguna app lo puede apagar. El Redmi de Isaías no tiene la llave en las Opciones de desarrollador: la pantalla que la explicaba duró una versión (sacada en la 4.2.0, pedido suyo).
+
+## Un OBD2 por auto (4.2.0)
+
+- Tabla `adaptador`: uno por auto, de este celu, sin sincronizar. El que había pasó al auto en uso (`Nucleo.mudarAdaptador`). Se elige en OBD2 o en cada auto.
+- **Al notar que va en un vehículo se busca solo** (`hueleObd`). Si se sabe qué auto es, el suyo; si no, todos por turno (`candidatos`), y el que contesta es una huella más (`Huellas.ADAPTADOR`): dice qué auto es. El chasis manda, por si se pasó de un auto a otro. Uno compartido por dos autos, o por Wi-Fi, no decide.
+- En un vehículo no identificado se busca seguido 5 minutos, y después cada 3: en un colectivo sería gastar batería.
+- **Android Auto no se puede conectar desde la app**: no hay forma pública. Lo inicia el auto con el celu, por cable o Bluetooth.
 
 ## Varios autos en la pantalla
 

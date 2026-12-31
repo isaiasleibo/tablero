@@ -137,7 +137,7 @@ class InicioSoloTest {
     @Test fun `el GPS se prende un rato por una señal, y se apaga solo`() {
         oler("movimiento"); assertTrue(leer("hueleGps") as Long > 0); assertTrue(leer("hueleObd") as Long > 0); pasan(50); assertEquals(0L, leer("hueleGps")); pasan(110); assertEquals(0L, leer("hueleObd"))
         oler("movimiento"); assertEquals("recién miró: espera", 0L, leer("hueleGps")); pasan(60); oler("movimiento"); assertTrue(leer("hueleGps") as Long > 0)
-        en { n.ajustes.iniciarMov = false; n.ajustes.obdEquipo = null }; pasan(200); oler("Bluetooth del auto"); assertEquals(0L, leer("hueleGps")); gps = 60.0; pasan(30); assertNull("apagado en Ajustes", n.viaje)
+        en { n.ajustes.iniciarMov = false; n.sacarAdaptador(null) }; en { }; pasan(200); oler("Bluetooth del auto"); assertEquals(0L, leer("hueleGps")); gps = 60.0; pasan(30); assertNull("apagado en Ajustes", n.viaje)
     }
 
     private fun hace(q: Actividad.Que, entra: Boolean = true, ms: Long = 0) { n.actividad(q, entra, ms); en { } }
@@ -194,6 +194,18 @@ class InicioSoloTest {
     }
 
     @Test fun `con un solo auto y el OBD2, es ése`() { ver(Huellas.CHASIS, "CHASIS1"); salir(); assertEquals(n.auto!!.id, n.viaje!!.auto); llegar(); assertEquals(1, n.base.huellas().size) }
+
+    @Suppress("UNCHECKED_CAST") private fun prueba() = (Nucleo::class.java.getDeclaredMethod("candidatos").apply { isAccessible = true }.invoke(n) as List<com.tablero.app.datos.Adaptador>).map { it.mac }
+    @Test fun `cada auto con su OBD2, y el que contesta dice en cuál va`() {
+        val a = n.auto!!.id; assertEquals("el que había pasa al auto en uso", listOf("wifi"), n.adaptadores.map { it.mac }); assertNull(n.ajustes.obdEquipo); val b = otro("Etios")
+        n.ponerAdaptador(a, "AA:01", "OBDII", false); n.ponerAdaptador(b, "BB:02", "Vgate", true); en { }; en { }; assertEquals(listOf("AA:01", "BB:02"), prueba()); assertEquals("OBDII", n.adaptador!!.nombre)
+        // Sin saber en cuál va, se prueban los dos. Contesta el del Etios: es ése, y ya no se busca el otro.
+        gps = 45.0; pasan(12); val v = n.viaje!!; assertNull(v.auto); assertEquals(2, prueba().size); ver(Huellas.ADAPTADOR, "BB:02"); assertEquals(b, v.auto); assertEquals(b, n.auto!!.id); assertEquals(listOf("BB:02"), prueba()); assertEquals("Vgate", n.adaptador!!.nombre); pasan(60); gps = 5.0; pasan(ESPERA); assertNull(n.viaje); assertEquals(1, n.base.viajes(b).size)
+        // Si el adaptador se pasó a otro auto, manda el chasis.
+        en { n.base.ponerHuella(Huellas.de(Huellas.CHASIS, "CH-E")!!, b) }; ver(Huellas.CHASIS, "CH-NUEVO"); ver(Huellas.ADAPTADOR, "BB:02"); gps = 45.0; pasan(12); assertNull("no es el Etios", n.viaje!!.auto); gps = 5.0; pasan(ESPERA)
+        // El mismo en los dos no alcanza para decidir. Y al sacarlo de uno, vuelve a alcanzar.
+        n.ponerAdaptador(a, "BB:02", "Vgate", true); en { }; assertEquals(1, prueba().size); ver(Huellas.ADAPTADOR, "BB:02"); gps = 45.0; pasan(12); assertNull(n.viaje!!.auto); n.sacarAdaptador(a); en { }; assertEquals(b, n.base.huellas()[Huellas.de(Huellas.ADAPTADOR, "BB:02")]); en { n.base.borrarAuto(b) }; assertTrue(n.base.adaptadores().isEmpty())
+    }
 
     @Test fun `con dos autos no supone, y con decirle uno aprende`() {
         val rampage = n.auto!!.id; val etios = otro("Etios"); ver(Huellas.CHASIS, "CHASIS-R"); salir(); assertNull(n.viaje!!.auto)

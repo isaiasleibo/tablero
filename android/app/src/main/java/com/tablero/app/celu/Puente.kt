@@ -53,7 +53,7 @@ class Puente : Plugin() {
     private fun js(m: Map<String, Any?>) = js(*m.toList().toTypedArray())
     private fun lista(l: Iterable<Any?>) = JSArray().apply { l.forEach { put(it ?: JSONObject.NULL) } }
     private fun js(c: Consumo?) = c?.let { js("valor" to it.valor, "fuente" to it.fuente, "medido" to it.medido) }
-    private fun js(a: Auto) = js("id" to a.id, "nombre" to a.nombre, "marca" to a.marca, "modelo" to a.modelo, "anio" to a.anio, "combustible" to a.combustible, "tanque" to a.tanque, "cilindrada" to a.cilindrada, "preferido" to a.preferido)
+    private fun js(a: Auto) = js("id" to a.id, "nombre" to a.nombre, "marca" to a.marca, "modelo" to a.modelo, "anio" to a.anio, "combustible" to a.combustible, "tanque" to a.tanque, "cilindrada" to a.cilindrada, "preferido" to a.preferido, "obd" to n.adaptadores.firstOrNull { it.auto == a.id }?.let { it.nombre ?: "Adaptador" })
     private fun PluginCall.larga(k: String): Long? = if (data.isNull(k)) null else data.optLong(k, -1).takeIf { it >= 0 }
     private fun PluginCall.num(k: String): Double? = if (data.isNull(k)) null else data.optDouble(k).takeIf { !it.isNaN() }
     private fun PluginCall.texto(k: String): String? = if (data.isNull(k)) null else data.optString(k).trim().ifEmpty { null }
@@ -68,7 +68,7 @@ class Puente : Plugin() {
     /** Lo que no cambia mientras la app está abierta. */
     @PluginMethod fun arranque(c: PluginCall) {
         listo = true; Version.mirar(context)
-        c.resolve(js("claves" to lista(Clave.entries.map { js("id" to it.id, "nombre" to it.nombre, "unidad" to it.unidad, "decimales" to it.decimales) }), "ventana" to (activity is VentanaCarga), "marca" to textoMarca(), "celu" to Build.MANUFACTURER.lowercase(), "ajustes" to ajustesJson()))
+        c.resolve(js("claves" to lista(Clave.entries.map { js("id" to it.id, "nombre" to it.nombre, "unidad" to it.unidad, "decimales" to it.decimales) }), "ventana" to (activity is VentanaCarga), "marca" to textoMarca(), "ajustes" to ajustesJson()))
     }
 
     /** Todo lo que se ve en un instante. El recorrido va sólo si creció desde el último pedido (`viaje` y `puntos`). */
@@ -77,7 +77,7 @@ class Puente : Plugin() {
         val ds = n.viaje?.desnivel ?: n.desnivelVivo; Version.mirar(context)
         js("datos" to datos, "hora" to System.currentTimeMillis(), "conectado" to n.conectado, "marca" to n.marcaAuto, "modelo" to n.modeloAuto, "anio" to n.anioAuto, "combustible" to n.combustibleAuto, "auto" to n.auto?.let(::js), "simulado" to n.simulado,
             "rango" to n.ajustes.rango, "correccion" to n.ajustes.correccionAltura,
-            "obd" to js("estado" to n.obd.estado.name, "texto" to n.obd.estado.texto, "detalle" to n.obd.detalle, "protocolo" to n.obd.protocolo, "soportados" to n.obd.soportados.size, "equipo" to if (n.emulador && n.hayObd) "Simulado" else n.ajustes.obdEquipo?.let { n.ajustes.obdNombre ?: "Adaptador" }),
+            "obd" to js("estado" to n.obd.estado.name, "texto" to n.obd.estado.texto, "detalle" to n.obd.detalle, "protocolo" to n.obd.protocolo, "soportados" to n.obd.soportados.size, "equipo" to if (n.emulador && n.hayObd) "Simulado" else n.adaptador?.let { it.nombre ?: "Adaptador" }),
             "instantaneo" to js(n.instantaneo), "promedio" to js(n.promedio), "precioLitro" to n.precioLitro,
             "viaje" to n.viaje?.let { v -> val t = v.traza
                 js("id" to v.id, "inicio" to v.inicio, "km" to v.km, "segMov" to v.segMov, "velMax" to v.velMax, "consumo" to js(n.consumoViaje(v)), "origen" to v.origen.name, "modo" to v.modo.clave, "auto" to v.auto, "cierraEn" to n.faltaParaCerrar(), "puntos" to t.size,
@@ -239,8 +239,6 @@ class Puente : Plugin() {
     /** Las pantallas de Android, y las propias de cada marca, que son las que cierran las apps de fondo. */
     @PluginMethod fun abrirAjuste(c: PluginCall) = c.probar {
         when (c.getString("cual")) {
-            // Si no están activadas, Android abre la información del celu, que es donde se activan.
-            "desarrollador" -> runCatching { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.onFailure { activity.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
             "bluetooth" -> activity.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
             "avisos" -> activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
             "marca" -> abrirMarca()
@@ -266,11 +264,11 @@ class Puente : Plugin() {
 
     @PluginMethod fun equipos(c: PluginCall) = c.probar {
         if (c.getBoolean("buscar", false)!!) buscador.buscar()
-        js("falta" to buscador.falta(), "buscando" to buscador.buscando, "equipos" to lista(buscador.equipos().map { js("nombre" to it.nombre, "mac" to it.mac, "cerca" to it.cerca, "parece" to it.parece, "elegido" to it.elegido) }))
+        js("falta" to buscador.falta(), "buscando" to buscador.buscando, "equipos" to lista(buscador.equipos().map { js("nombre" to it.nombre, "mac" to it.mac, "cerca" to it.cerca, "parece" to it.parece, "autos" to lista(it.deAutos)) }))
     }
     @PluginMethod fun pararBusqueda(c: PluginCall) = c.probar { buscador.parar() }
-    @PluginMethod fun elegirEquipo(c: PluginCall) = c.probar { val mac = c.getString("mac")!!; buscador.elegir(if (mac == "wifi") null else buscador.equipos().firstOrNull { it.mac == mac } ?: throw Aviso("Ese equipo ya no está.")) }
-    @PluginMethod fun dejarObd(c: PluginCall) = c.probar { n.ajustes.obdEquipo = null; n.ajustes.obdNombre = null; n.reiniciarObd() }
+    @PluginMethod fun elegirEquipo(c: PluginCall) = c.probar { val mac = c.getString("mac")!!; buscador.elegir(if (mac == "wifi") null else buscador.equipos().firstOrNull { it.mac == mac } ?: throw Aviso("Ese equipo ya no está."), c.larga("auto")); nucleo(c) { }; Despues }
+    @PluginMethod fun dejarObd(c: PluginCall) = c.probar { n.sacarAdaptador(c.larga("auto")); nucleo(c) { }; Despues }
     @PluginMethod fun reintentar(c: PluginCall) = c.probar { n.obd.reintentar() }
     @PluginMethod fun registroObd(c: PluginCall) = c.probar { js("texto" to n.obd.registro()) }
     @PluginMethod fun compartirRegistro(c: PluginCall) = c.probar { activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, n.obd.registro()), null)) }

@@ -124,7 +124,35 @@ object Nucleo {
     @Volatile private var peaje = false
     fun tarjetaPeaje(puesta: Boolean) = h.post { if (peaje != puesta) { peaje = puesta; if (emulador) reiniciarObd() } }
     /** Si hay un OBD2 con el que hablar. En un emulador, sólo el simulado; en un auto de verdad, sólo el adaptador elegido. */
-    val hayObd get() = if (emulador) peaje else ajustes.obdEquipo != null
+    val hayObd get() = if (emulador) peaje else candidatos().isNotEmpty() || ajustes.obdEquipo != null
+    /** El de cada auto. */
+    @Volatile var adaptadores: List<Adaptador> = emptyList(); private set
+    private val tieneObd get() = adaptadores.isNotEmpty() || ajustes.obdEquipo != null
+    /** Con el que se está hablando, o probando; y cuál toca. */
+    @Volatile private var enUso: Adaptador? = null; private var turno = 0
+    /** Los que pueden ser: si se sabe en qué auto va, el suyo. Si no, todos, uno por vez, empezando por el del auto en uso: el que conteste dice qué auto es. */
+    private fun candidatos(): List<Adaptador> { val v = viaje?.takeIf { it.vehiculo && it.auto != null }; return if (v != null) adaptadores.filter { it.auto == v.auto } else adaptadores.sortedBy { it.auto != auto?.id }.distinctBy { it.mac } }
+    /** El que se muestra: el conectado y, si no, el del auto en uso. */
+    val adaptador get() = enUso?.takeIf { obd.estado == EstadoObd.CONECTADO } ?: adaptadores.firstOrNull { it.auto == auto?.id }
+    fun ponerAdaptador(cual: Long?, mac: String, nombre: String?, ble: Boolean) = h.post {
+        val a = cual ?: auto?.id ?: base.guardarAuto(null, ContentValues()).also { elegirAuto(it) }
+        base.ponerAdaptador(Adaptador(a, mac, nombre, ble)); releerAdaptadores()
+        // Si es de un solo auto, encontrarlo dice en cuál va. El Wi-Fi no: no se sabe cuál es.
+        if (mac != "wifi") Huellas.de(Huellas.ADAPTADOR, mac)?.let { base.ponerHuella(it, if (adaptadores.count { x -> x.mac == mac } > 1) null else a) }
+        reiniciarObd()
+    }
+    fun sacarAdaptador(cual: Long?) = h.post {
+        val a = cual ?: auto?.id ?: return@post; val mac = adaptadores.firstOrNull { it.auto == a }?.mac; base.sacarAdaptador(a); releerAdaptadores()
+        if (mac != null) Huellas.de(Huellas.ADAPTADOR, mac)?.let { k -> base.writableDatabase.delete("huella", "clave=?", arrayOf(k)); adaptadores.singleOrNull { it.mac == mac && mac != "wifi" }?.let { base.ponerHuella(k, it.auto) } }
+        reiniciarObd()
+    }
+    private fun releerAdaptadores() { adaptadores = base.adaptadores() }
+    /** El que era único pasa al auto en uso. */
+    private fun mudarAdaptador() {
+        val mac = ajustes.obdEquipo; val a = auto
+        if (mac != null && a != null) { if (base.adaptadores().none { it.auto == a.id }) { base.ponerAdaptador(Adaptador(a.id, mac, ajustes.obdNombre, ajustes.obdBle, ajustes.p.getInt("obdForma", -1))); if (mac != "wifi") Huellas.de(Huellas.ADAPTADOR, mac)?.let { if (it !in base.huellas()) base.ponerHuella(it, a.id) } }; ajustes.obdEquipo = null }
+        releerAdaptadores()
+    }
     /** El último aviso para mostrar (por ejemplo, que no se guardó el viaje). */
     @Volatile var aviso: Pair<Long, String>? = null; private set
     val alAvisar = CopyOnWriteArraySet<(String) -> Unit>()
@@ -220,11 +248,11 @@ object Nucleo {
         sensores = Sensores(ctx, datos, h, altimetro)
         altimetro.correccion = ajustes.correccionAltura
         olfato = Olfato(ctx, h, ::oler)
-        obd = Obd(datos, { mirando.isNotEmpty() || viaje?.vehiculo == true || hueleObd > 0 }, ::abrirObd, ::cambioObd)
-        obd.preferida = ajustes.p.getInt("obdForma", -1); obd.alAnotar = Registro::lineaObd
+        obd = Obd(datos, { mirando.isNotEmpty() || hueleObd > 0 || viaje?.let { it.vehiculo && (it.huboAuto || pared() - it.inicio < 5 * 60_000) } == true }, ::abrirObd, ::cambioObd)
+        obd.alAnotar = Registro::lineaObd
         h.post {
             auto = base.autos().let { l -> l.firstOrNull { it.id == ajustes.autoActivo } ?: l.firstOrNull() }
-            arreglar()
+            mudarAdaptador(); arreglar()
             leerNiveles()
             recalcularCargas()
             ajustes.andando?.split(';')?.let { (m, t) -> if (pared() - t.toLong() < 3 * 3600_000L) { andando = Modo.de(m); desdePie = t.toLong() } }
@@ -303,7 +331,7 @@ object Nucleo {
     private val despierto by lazy { ctx.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tablero:viaje").apply { setReferenceCounted(false) } }
 
     /** Si tiene que seguir viva: hay un viaje, está el auto, o se está esperando a Android Auto (sin GPS, para no gastar). */
-    fun hacenFalta() = viaje != null || autoConectado || (ajustes.asistente && (ajustes.iniciarAuto || ajustes.iniciarObd && ajustes.obdEquipo != null || ajustes.iniciarMov || ajustes.iniciarPie))
+    fun hacenFalta() = viaje != null || autoConectado || (ajustes.asistente && (ajustes.iniciarAuto || ajustes.iniciarObd && tieneObd || ajustes.iniciarMov || ajustes.iniciarPie))
 
     /** Con el aviso a la vista: siempre que esté haciendo algo, y mientras espera, si la persona no lo ocultó. */
     fun conServicio() = viaje != null || autoConectado || cedido || maxOf(hueleObd, hueleGps, huelePie) > SystemClock.elapsedRealtime() || ajustes.avisoEspera || vigila
@@ -312,9 +340,10 @@ object Nucleo {
     fun acomodar() = h.post {
         val t = SystemClock.elapsedRealtime(); sensores.prender(mirando.isNotEmpty() || viaje != null || t < maxOf(hueleGps, huelePie))
         Rastreo.poner(ctx, when { viaje != null || t < maxOf(hueleGps, huelePie) -> Rastreo.Ritmo.VIAJE; !vigila || cedido || conectado -> Rastreo.Ritmo.NADA; reposo != null && t - tReposo > 3 * 60_000 -> Rastreo.Ritmo.QUIETO; else -> Rastreo.Ritmo.ATENTO }, hilo.looper)
-        Actividad.poner(ctx, ajustes.asistente && (ajustes.iniciarMov || ajustes.iniciarPie || ajustes.iniciarObd && ajustes.obdEquipo != null))
-        olfato.prestar(viaje == null && !conectado && ajustes.asistente && (ajustes.iniciarMov || ajustes.iniciarObd && ajustes.obdEquipo != null))
+        Actividad.poner(ctx, ajustes.asistente && (ajustes.iniciarMov || ajustes.iniciarPie || ajustes.iniciarObd && tieneObd))
+        olfato.prestar(viaje == null && !conectado && ajustes.asistente && (ajustes.iniciarMov || ajustes.iniciarObd && tieneObd))
         // El OBD2 se busca sólo con el auto, un viaje o la app a la vista: todo el día gastaría batería.
+        enUso?.let { x -> if (!emulador && candidatos().none { it.mac == x.mac }) { obd.parar(); enUso = null } }
         if (hayObd && !cedido && (viaje?.vehiculo == true || conectado || mirando.isNotEmpty() || t < hueleObd)) obd.arrancar() else obd.parar()
         if (hacenFalta()) { if (conServicio()) Servicio.prender(ctx) else Servicio.apagar(ctx); Vigia.programar(ctx) } else { Servicio.apagar(ctx); Vigia.apagar(ctx) }
         // Grabando, el procesador no se duerme con la pantalla apagada.
@@ -387,7 +416,7 @@ object Nucleo {
         fuera++; if (salida.size < 600 && p.t > (salida.lastOrNull()?.t ?: 0)) salida += p
         if (huelePie > 0 || fuera < 2 && !veloz || tOlioPie > 0 && t - tOlioPie < 30_000) return
         android.util.Log.i("Nucleo", "Se movió de donde estaba"); rapido = 0
-        if (ajustes.iniciarObd && ajustes.obdEquipo != null && !emulador) { hueleObd = t + 150_000; obd.reintentar() }
+        if (ajustes.iniciarObd && tieneObd && !emulador) { hueleObd = t + 150_000; obd.reintentar() }
         if (ajustes.iniciarMov) hueleGps = t + 120_000
         mirar(t); acomodar()
     }
@@ -458,7 +487,7 @@ object Nucleo {
         val t = SystemClock.elapsedRealtime(); if (viaje?.vehiculo == true || conectado || !ajustes.asistente || t < maxOf(hueleObd, hueleGps)) return
         val seguro = por == "Bluetooth del auto" || por == "otra app" || por == "vehículo"; if (!seguro && tOlio > 0 && t - tOlio < 3 * 60_000) return
         tOlio = t; rapido = 0; if (huelePie == 0L) previos = ArrayList(salida)
-        if (ajustes.iniciarObd && ajustes.obdEquipo != null && !emulador) hueleObd = t + 150_000
+        if (ajustes.iniciarObd && tieneObd && !emulador) hueleObd = t + 150_000
         if (ajustes.iniciarMov) hueleGps = t + if (seguro) 120_000 else 45_000
         if (maxOf(hueleObd, hueleGps) <= t) return
         android.util.Log.i("Nucleo", "Puede ser un viaje: $por"); obd.reintentar(); acomodar()
@@ -471,7 +500,7 @@ object Nucleo {
 
     private fun abrirObd(): Enlace? {
         if (emulador) return if (peaje) Simulador(datos) { emulador && peaje } else null
-        val mac = ajustes.obdEquipo ?: return null
+        val l = candidatos(); val x = l.getOrNull(turno++ % maxOf(1, l.size)) ?: return null; enUso = x; obd.preferida = x.forma; val mac = x.mac
         if (mac == "wifi") return EnlaceWifi(ctx)
         if (Build.VERSION.SDK_INT >= 31 && ctx.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
         val a = ctx.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: return null
@@ -480,10 +509,10 @@ object Nucleo {
         // Mientras el celu busca equipos, casi ningún adaptador acepta la conexión.
         runCatching { if (a.isDiscovering) { a.cancelDiscovery(); Thread.sleep(500) } }
         val tipo = when (e.type) { 1 -> "clásico"; 2 -> "bajo consumo"; 3 -> "los dos"; else -> "desconocido" }
-        obd.cuenta("Equipo: ${ajustes.obdNombre} · Bluetooth $tipo · ${if (e.bondState == 12) "vinculado" else "sin vincular"}")
-        if (ajustes.obdBle || e.type == 2) return EnlaceBle(ctx, e)
-        return try { EnlaceClasico(e) { obd.cuenta(it) } } catch (x: java.io.IOException) {
-            if (e.type != 3) throw x
+        obd.cuenta("Equipo: ${x.nombre} · Bluetooth $tipo · ${if (e.bondState == 12) "vinculado" else "sin vincular"}")
+        if (x.ble || e.type == 2) return EnlaceBle(ctx, e)
+        return try { EnlaceClasico(e) { obd.cuenta(it) } } catch (falla: java.io.IOException) {
+            if (e.type != 3) throw falla
             obd.cuenta("Probando por bajo consumo"); EnlaceBle(ctx, e)
         }
     }
@@ -492,7 +521,8 @@ object Nucleo {
     private fun cambioObd(e: EstadoObd, detalle: String) {
         Registro.evento("OBD2 ${e.texto.lowercase()}: $detalle")
         h.post {
-            if (e == EstadoObd.CONECTADO) { huboObd = true; ver(Huellas.CHASIS, obd.vin); if (!emulador) ajustes.p.edit().putInt("obdForma", obd.preferida).apply() }
+            if (e == EstadoObd.CONECTADO) { huboObd = true; turno = maxOf(0, turno - 1); ver(Huellas.CHASIS, obd.vin)
+                enUso?.takeIf { !emulador }?.let { x -> if (x.mac != "wifi") ver(Huellas.ADAPTADOR, x.mac); if (x.forma != obd.preferida) { base.ponerAdaptador(Adaptador(x.auto, x.mac, x.nombre, x.ble, obd.preferida)); releerAdaptadores() } } }
             else if (huboObd && e == EstadoObd.DESCONECTADO) { huboObd = false; /* Con el motor apagado no se cortó nada: la camioneta duerme sus centralitas. */ if (viaje?.avisoObd == false && motor && detalle != "Apagado") { viaje?.avisoObd = true; avisar("Se cortó el OBD2. Sigo grabando sin él.") } }
         }
     }
@@ -537,7 +567,7 @@ object Nucleo {
      * haya un auto que lo diga ([hayAuto]: Android Auto, el OBD2, o la persona al grabar a mano) y nada lo contradiga.
      */
     private fun reconocer(hayAuto: Boolean): Long? {
-        val l = base.autos(); val c = base.huellas(); Huellas.quien(vistas, c)?.let { return it }
+        val l = base.autos(); val c = base.huellas(); Huellas.quien(vistas, c)?.let { id -> return id.takeIf { !Huellas.choca(vistas, id, c) } }
         if (l.size == 1) return l[0].id.takeIf { hayAuto && !esAjeno(it, c) }
         // Lo que dice Android Auto, tal cual está escrito en uno solo de los autos.
         return l.filter { x -> modeloAuto != null && x.modelo.equals(modeloAuto, true) && x.marca.equals(marcaAuto, true) }.singleOrNull()?.id?.takeIf { !Huellas.choca(vistas, it, c) }
@@ -576,10 +606,10 @@ object Nucleo {
     }
     /** Los autos entre los que hay que elegir: primero el preferido, después el último que se usó. */
     fun opciones(): List<Auto> = base.autos().sortedWith(compareBy({ !it.preferido }, { it.id != ajustes.autoActivo }))
-    fun elegirAuto(id: Long) { ajustes.autoActivo = id; releerAuto() }
+    fun elegirAuto(id: Long) { ajustes.autoActivo = id; releerAuto(); acomodar() }
     fun releerAuto() {
         val l = base.autos()
-        auto = l.firstOrNull { it.id == ajustes.autoActivo } ?: l.firstOrNull()
+        auto = l.firstOrNull { it.id == ajustes.autoActivo } ?: l.firstOrNull(); mudarAdaptador()
         leerNiveles()
         recalcularCargas()
     }

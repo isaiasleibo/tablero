@@ -8,7 +8,7 @@ const claves = [...clavesKt.matchAll(/^ {4}[A-Z_0-9]+\("(\w+)", "([^"]+)", "([^"
 const pts = [...ruta.matchAll(/\[(-?\d+\.\d+), ?(-?\d+\.\d+)\]/g)].slice(0, 258).map(([, lo, la]) => [Number(la), Number(lo)]);
 // La ruta es una vuelta: los últimos puntos saltan 5 km en línea recta hasta el principio, y no van. El viaje en marcha llega hasta ACA.
 const ACA = Number(q.get('aca')) || 102, hechos = pts.slice(0, ACA);
-const auto = { id: 1, nombre: 'Rampage', marca: 'Ram', modelo: 'Rampage Rebel', anio: 2024, combustible: 'nafta', tanque: 55, cilindrada: 2 };
+const auto = { id: 1, nombre: 'Rampage', marca: 'Ram', modelo: 'Rampage Rebel', anio: 2024, combustible: 'nafta', tanque: 55, cilindrada: 2, obd: 'OBDII' };
 const varios = si('varios'), etios = { id: 2, nombre: 'Etios', marca: 'Toyota', modelo: 'Etios', anio: 2019, combustible: 'nafta', tanque: 45, cilindrada: 1.5 };
 const viajes = [[3, 18.4], [5, 31.2], [27, 8.6], [75, 142.7]].map(([h, km], i) => ({ id: i + 1, inicio: ahora - h * H, fin: ahora - h * H + km * 90000, km, segMov: km * 72, velMax: 112, litros: km * 0.103, precio: 1890, medido: 0, fuente: 'OBD2, presión de admisión', auto: varios && i % 2 ? 2 : 1, autoNombre: varios && i % 2 ? 'Etios' : 'Rampage', paradas: i === 1 ? [{ desde: ahora - 5 * H + 160_000, hasta: ahora - 5 * H + 160_000 + 1_260_000, lat: pts[115][0], lon: pts[115][1] }] : [], altMin: 402, altMax: 518, subida: 186, bajada: 121, simulado: i === 2 ? 1 : 0 }));
 // Con ?mezcla: el primero es una caminata; el segundo, un colectivo; y otro, en bici.
@@ -21,11 +21,11 @@ const cargas = [[2, 42.3, true], [12, 38, true], [20, 20, false]].map(([d, litro
 const D = { vel: [78, 'AUTO'], altura: [438, 'GPS'], pendiente: [2.4, 'CALCULO'], rumbo: [312, 'GPS'], nivel: [63, 'OBD'], autonomia: [337, 'CALCULO'], odometro: [18433, 'OBD'], rpm: [1840, 'OBD'], tempMotor: [91, 'OBD'], carga: [41, 'OBD'], acelerador: [24, 'OBD'], map: [122, 'OBD'], turbo: [0.32, 'OBD'], voltaje: [14.1, 'OBD'], tempAdmision: [34, 'OBD'], avance: [18.5, 'OBD'], tiempoMotor: [1420, 'OBD'], lh: [7.4, 'CALCULO'], l100: [9.5, 'CALCULO'], lat: [hechos.at(-1)[0], 'GPS'], lon: [hechos.at(-1)[1], 'GPS'] };
 const datos = () => (si('vacio') ? {} : Object.fromEntries(Object.entries(D).filter(([k]) => grabando || ['altura', 'rumbo'].includes(k)).map(([k, [v, f]]) => [k, { v, f }])));
 let permisos = ['avisos:Notificaciones', 'ubicacion:Ubicación', 'siempre:Ubicación siempre', 'actividad:Actividad física', 'bluetooth:Bluetooth', 'auto:Datos del auto', 'bateria:Batería libre'].map((x) => { const [id, nombre] = x.split(':'); return { id, nombre, si: !(si('sinavisos') && ['avisos', 'actividad'].includes(id)) && !si('asistente') && !(si('faltan') && id === 'bateria') }; });
-const equipos = [['OBDII', 1, 1, 1], ['Mi parlante', 1], ['TV Samsung', 1], ['Auriculares', 0], ['JBL Go 3', 0]].map(([nombre, ce, parece, elegido], i) => ({ nombre, mac: `m${i}`, cerca: !!ce, parece: !!parece, elegido: !!elegido }));
+const equipos = [['OBDII', 1, 1, 1], ['Mi parlante', 1], ['TV Samsung', 1], ['Auriculares', 0], ['JBL Go 3', 0]].map(([nombre, ce, parece, elegido], i) => ({ nombre, mac: `m${i}`, cerca: !!ce, parece: !!parece, autos: elegido ? [1] : [] }));
 let buscaHasta = 0;
 
 const m = {
-  arranque: () => ({ claves, ventana: si('ventana'), celu: q.get('celu') || 'xiaomi', marca: 'En «Inicio automático» activá Tablero. Después, en la información de la app: Batería, «Sin restricciones». Y en Recientes, mantené apretada Tablero y tocá el candado.', ajustes: { ...aj } }),
+  arranque: () => ({ claves, ventana: si('ventana'), marca: 'En «Inicio automático» activá Tablero. Después, en la información de la app: Batería, «Sin restricciones». Y en Recientes, mantené apretada Tablero y tocá el candado.', ajustes: { ...aj } }),
   estado: () => ({
     datos: datos(), hora: Date.now(), conectado: grabando, marca: 'Ram', modelo: 'Rampage', anio: 2024, combustible: 'nafta', auto: hayAuto ? auto : null, simulado: false, rango: aj.rango, tema: aj.tema, correccion: aj.correccion,
     obd: grabando ? { estado: 'CONECTADO', texto: 'Conectado', detalle: 'ELM327 v2.1', protocolo: 'ISO 15765-4 (CAN 29/500)', soportados: 38, equipo: 'OBDII' } : { estado: 'DESCONECTADO', texto: 'Desconectado', detalle: 'Apagado', soportados: 0, equipo: null },

@@ -8,9 +8,9 @@ import java.security.MessageDigest
  */
 object Huellas {
     /** De la más segura a la menos: el chasis es único; la marca y el modelo los comparten todos los iguales. */
-    const val CHASIS = "vin"; const val RADIO = "aaid"; const val BLUETOOTH = "bt"; const val MODELO = "aa"
-    val ORDEN = listOf(CHASIS, RADIO, BLUETOOTH, MODELO)
-    val NOMBRES = mapOf(CHASIS to "el OBD2", RADIO to "Android Auto", BLUETOOTH to "su Bluetooth", MODELO to "Android Auto")
+    const val CHASIS = "vin"; const val RADIO = "aaid"; const val BLUETOOTH = "bt"; const val ADAPTADOR = "obd"; const val MODELO = "aa"
+    val ORDEN = listOf(CHASIS, RADIO, BLUETOOTH, ADAPTADOR, MODELO)
+    val NOMBRES = mapOf(CHASIS to "el OBD2", RADIO to "Android Auto", BLUETOOTH to "su Bluetooth", ADAPTADOR to "su adaptador OBD2", MODELO to "Android Auto")
     fun de(tipo: String, valor: String?): String? = valor?.trim()?.uppercase()?.takeIf { it.isNotEmpty() && it.any { c -> c != '0' } }
         ?.let { v -> "$tipo:" + MessageDigest.getInstance("SHA-256").digest("tablero|$tipo|$v".toByteArray()).take(12).joinToString("") { "%02x".format(it) } }
     fun tipo(h: String) = h.substringBefore(':')

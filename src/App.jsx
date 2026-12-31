@@ -68,7 +68,7 @@ export function App() {
   const v = f.viaje;
   return <Andar.Provider value={todo}>
     <Secciones f={f} parte={parte} viene={viene} atras={hay > 0} graba={!!v} alIr={(i) => { if (esNativo) Haptics.selectionChanged().catch(() => {}); a.ir(i); }} />
-    {pila.map((x, i) => <Encima key={x.id} x={x} C={ENCIMA[x.que]} quieta={QUIETAS.has(x.que)} tapada={pila.slice(i + 1).filter((y) => !y.va)} f={f} />)}
+    {pila.map((x, i) => <Encima key={x.id} x={x} C={ENCIMA[x.que]} quieta={QUIETAS.has(x.que) && !x.p.hoy} tapada={pila.slice(i + 1).filter((y) => !y.va)} f={f} />)}
     {terminar && v && <Pregunta titulo={v.modo === 'PIE' ? '¿Terminar la caminata?' : '¿Terminar el viaje?'} texto={v.km < (v.modo ? 0.3 : 0.5) ? `Todavía no llega a ${v.modo ? 300 : 500} m: si lo terminás ahora, no se guarda.` : `${num(v.km, 1)} km en ${reloj(f.hora - v.inicio)}.`} si="Terminar" alNo={() => ponTerminar(false)} alSi={() => a.hacer(async () => { if ((await tablero.detener()).guardado) { a.cambio(); avisar(v.modo === 'PIE' ? 'Caminata guardada' : 'Viaje guardado'); } })} />}
     <Aviso x={aviso} />
   </Andar.Provider>;
@@ -87,7 +87,7 @@ function Secciones({ f: ahora, parte, viene, atras, graba, alIr }) {
 function Parte({ i, titulo, f, activa }) {
   // Una sección escondida no se vuelve a dibujar.
   const guardada = useRef(f); if (activa) guardada.current = f; const g = guardada.current;
-  return useMemo(() => (i === 0 ? <Inicio f={g} activa={activa} /> : i === 1 ? <Viajes f={g} /> : <Rollo barra><div className="adentro"><Titulo t={titulo}>{i === 2 && <MasCarga f={g} />}</Titulo>{i === 2 ? <Consumos f={g} /> : i === 3 ? <Obds f={g} /> : <LosAjustes f={g} />}</div></Rollo>), [g, activa]);
+  return useMemo(() => (i === 0 ? <Inicio f={g} activa={activa} /> : i === 1 ? <Viajes f={g} activa={activa} /> : <Rollo barra><div className="adentro"><Titulo t={titulo}>{i === 2 && <MasCarga f={g} />}</Titulo>{i === 2 ? <Consumos f={g} /> : i === 3 ? <Obds f={g} /> : <LosAjustes f={g} />}</div></Rollo>), [g, activa]);
 }
 function MasCarga({ f }) { return <Andar.Consumer>{(a) => <Redonda icono="mas" d="Anotar carga" llena onClick={() => a.abrir('carga', { recarga: f.recarga })} />}</Andar.Consumer>; }
 

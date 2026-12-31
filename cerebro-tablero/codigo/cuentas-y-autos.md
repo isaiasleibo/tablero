@@ -17,6 +17,15 @@
 - **De a pie al auto y al revés**: subirse cierra la caminata (Android Auto, motor, aviso de Android o 25 km/h); al cerrarse un viaje, lo que caminó después de bajarse es el comienzo de la caminata.
 - A pie no se busca el OBD2 ni se cuentan km del auto.
 
+## La ubicación todo el tiempo (4.1.0)
+
+- Pedido de Isaías (31/12/2026), prendida de fábrica: Ajustes, «Cómo darse cuenta de que salís» (`siempre`). La otra opción es esperar los avisos de `Actividad`.
+- **`Rastreo`**: la ubicación de Google (GPS, wifi y antenas) cada 5 segundos, cada 15 si está quieto hace 3 minutos, y cada 2 en un viaje, como respaldo si el GPS se calla (`Sensores.respaldo`).
+- `Nucleo.rastro` recuerda dónde está parado. Con dos ubicaciones afuera de 60 m (o una con velocidad) prende el GPS y confirma con 150 m. Los últimos 3 minutos quedan guardados: **el trayecto empieza en la hora y el lugar en que salió**.
+- Sin aviso de Android, a más de 9 km/h es un vehículo y a menos, a pie. Si Android dice otra cosa después, se corrige el mismo trayecto (`convertir`).
+- Android obliga a mostrar la notificación «Esperando que salgas».
+- **El punto azul** es de Android 17 y ninguna app lo puede apagar. En algunos celus hay una llave en las Opciones de desarrollador («Status bar location indicator»; en /e/OS vuelve al reiniciar). La app lleva ahí, en Ajustes y en el asistente. En Samsung no hay forma, y no se ofrece. **Sin ver en el Xiaomi si la llave está.**
+
 ## Varios autos en la pantalla
 
 - Pedido de Isaías (30/12/2026): los viajes, separados por auto, y que cada uno diga con cuál se hizo. **Con un solo auto no se ve ningún selector** (`CualAuto`, `src/autos.jsx`); en el viaje el nombre va siempre.

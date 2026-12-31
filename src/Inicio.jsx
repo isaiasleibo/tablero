@@ -30,7 +30,7 @@ export function Inicio({ f, activa }) {
       <div className="estado"><Chapa tono={f.conectado ? 'var(--verde)' : 'var(--borde)'}>{f.conectado ? 'Android Auto' : 'Sin Android Auto'}</Chapa><button onClick={() => a.ir(3)}><ChapaObd f={f} /></button></div>
       {f.clima ? <ElClima c={f.clima} onClick={() => a.abrir('clima')} /> : porque && <button className="el-clima" aria-label="Clima" onClick={() => a.abrir('clima')}><Icono n="nube" t={26} style={{ color: 'var(--gris)' }} /><span className="explica" style={{ marginLeft: 10 }}>{porque}</span></button>}
       {/* Tocar el mapa del último día lo abre. */}
-      <div style={{ height: hayMapa ? `calc(clamp(300px, 52vh, 520px) - ${conClima ? 126 : 78}px - var(--arriba))` : conClima ? 20 : 'max(0px, calc(52px - var(--arriba)))' }} onClick={d ? () => a.abrir('dia', { ids: d.ids }) : undefined} />
+      <div style={{ height: hayMapa ? `calc(clamp(300px, 52vh, 520px) - ${conClima ? 126 : 78}px - var(--arriba))` : conClima ? 20 : 'max(0px, calc(52px - var(--arriba)))' }} onClick={d ? () => a.abrir('dia', { ids: d.ids, hoy: d.dia === 'Hoy' }) : f.viaje ? () => a.abrir('dia', { ids: [], hoy: true }) : undefined} />
       <div className="adentro"><Panel f={f} u={d} activa={activa} /></div>
     </Rollo>
   </div>;
@@ -47,7 +47,7 @@ function Panel({ f, u, activa }) {
   const giro = useRef(r ?? 0); if (r != null) { const x = ((((r - giro.current) % 360) + 540) % 360) - 180; if (Math.abs(x) >= 2) giro.current += x; }   // con menos, es el sensor que tiembla
   const prom = [`Promedio`, num(f.promedio?.valor, 1), `${U}/100`];
   return <>
-    {u ? <div key="dia" className="cabeza-dia fila-h"><button className="crece" onClick={() => a.abrir('dia', { ids: u.ids })}><h1 className="t-enorme">{u.dia}</h1><Explica><Contando v={u.vs.reduce((s, x) => s + x.km, 0)} dec={1} /> km, {contar(u.vs)}</Explica></button>{u.tramos.length > 0 && <Redonda icono="play" d="Ver recorrido" t={56} llena onClick={() => a.abrir('repetir', { ids: u.ids })} />}</div>
+    {u ? <div key="dia" className="cabeza-dia fila-h"><button className="crece" onClick={() => a.abrir('dia', { ids: u.ids, hoy: u.dia === 'Hoy' })}><h1 className="t-enorme">{u.dia}</h1><Explica><Contando v={u.vs.reduce((s, x) => s + x.km, 0)} dec={1} /> km, {contar(u.vs)}</Explica></button>{u.tramos.length > 0 && <Redonda icono="play" d="Ver recorrido" t={56} llena onClick={() => a.abrir('repetir', { ids: u.ids })} />}</div>
       : <div key="vel" className="cabeza-dia fila-h" style={{ alignItems: 'flex-end' }}>
         <div className="crece fila-h" style={{ alignItems: 'baseline' }}><span className={`numero velocidad ${v ? 'graba' : ''} ${vel == null ? 'sin' : ''}`}><Cifras t={num(vel)} /></span><span className="t-medio gris" style={{ marginLeft: 8 }}>km/h</span></div>
         {v && <div className="fin" style={{ paddingBottom: 18 }}><div className="fila-h" style={{ justifyContent: 'flex-end' }}><i className="vivo-punto" /><span className="numero" style={{ fontSize: 22 }}><Cifras t={reloj(f.hora - v.inicio)} /></span></div><span className="numero" style={{ fontSize: 22 }}><Cifras t={num(v.km, 1)} /><small style={{ fontSize: 13 }}>km</small></span></div>}

@@ -12,6 +12,8 @@ class Ajustes(ctx: Context) {
     /** También sin Android Auto: al andar el motor con el OBD2, y al moverse en cualquier vehículo. */
     var iniciarObd get() = b("iniciarObd", true); set(v) = pon("iniciarObd", v)
     var iniciarMov get() = b("iniciarMov", true); set(v) = pon("iniciarMov", v)
+    /** Cómo se da cuenta de que salió: con la ubicación todo el tiempo, o con lo que avisa Android (tarda más, y gasta menos). */
+    var siempre get() = b("siempre", true); set(v) = pon("siempre", v)
     /** Las caminatas, las corridas y la bici. */
     var iniciarPie get() = b("iniciarPie", true); set(v) = pon("iniciarPie", v)
     /** Qué estaba haciendo la persona, y desde cuándo: si Android cierra la app, al volver se sabe. */

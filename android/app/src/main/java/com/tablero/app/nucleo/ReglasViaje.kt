@@ -21,6 +21,8 @@ object ReglasViaje {
     const val LUGAR = 50.0
     /** Cuánto camina antes de prender el GPS: ir de la cama a la cocina no es salir. */
     const val CAMINA = 60_000L
+    /** Sin que Android diga qué hace: más rápido que esto, sostenido, es un vehículo. Quien corre o va en bici lo avisa Android, y se corrige. En km/h. */
+    const val RODANDO = 9.0
     /** Desde esta velocidad ya no va a pie, o en bici. En km/h. */
     fun esVehiculo(modo: Modo) = if (modo == Modo.BICI) 45.0 else DE_AUTO
 

@@ -67,7 +67,11 @@ class Sensores(private val ctx: Context, private val datos: Datos, private val h
         } else { sm.unregisterListener(this); datos.borrar(Fuente.CELU) }
     }
 
-    override fun onLocationChanged(l: Location) {
+    private var tGps = 0L
+    override fun onLocationChanged(l: Location) { tGps = SystemClock.elapsedRealtime(); recibir(l) }
+    /** La de [Rastreo], sólo mientras el GPS no dice nada. */
+    fun respaldo(l: Location) { if (prendido && SystemClock.elapsedRealtime() - tGps > 4000 && l.hasAccuracy() && l.accuracy <= 50) recibir(l) }
+    private fun recibir(l: Location) {
         celu = l
         val d = 5000L
         datos.poner(Clave.LATITUD, l.latitude, Fuente.GPS, d)

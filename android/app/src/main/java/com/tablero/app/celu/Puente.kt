@@ -68,7 +68,7 @@ class Puente : Plugin() {
     /** Lo que no cambia mientras la app está abierta. */
     @PluginMethod fun arranque(c: PluginCall) {
         listo = true; Version.mirar(context)
-        c.resolve(js("claves" to lista(Clave.entries.map { js("id" to it.id, "nombre" to it.nombre, "unidad" to it.unidad, "decimales" to it.decimales) }), "ventana" to (activity is VentanaCarga), "marca" to textoMarca(), "ajustes" to ajustesJson()))
+        c.resolve(js("claves" to lista(Clave.entries.map { js("id" to it.id, "nombre" to it.nombre, "unidad" to it.unidad, "decimales" to it.decimales) }), "ventana" to (activity is VentanaCarga), "marca" to textoMarca(), "celu" to Build.MANUFACTURER.lowercase(), "ajustes" to ajustesJson()))
     }
 
     /** Todo lo que se ve en un instante. El recorrido va sólo si creció desde el último pedido (`viaje` y `puntos`). */
@@ -80,7 +80,7 @@ class Puente : Plugin() {
             "obd" to js("estado" to n.obd.estado.name, "texto" to n.obd.estado.texto, "detalle" to n.obd.detalle, "protocolo" to n.obd.protocolo, "soportados" to n.obd.soportados.size, "equipo" to if (n.emulador && n.hayObd) "Simulado" else n.ajustes.obdEquipo?.let { n.ajustes.obdNombre ?: "Adaptador" }),
             "instantaneo" to js(n.instantaneo), "promedio" to js(n.promedio), "precioLitro" to n.precioLitro,
             "viaje" to n.viaje?.let { v -> val t = v.traza
-                js("id" to v.id, "inicio" to v.inicio, "km" to v.km, "velMax" to v.velMax, "consumo" to js(n.consumoViaje(v)), "origen" to v.origen.name, "modo" to v.modo.clave, "auto" to v.auto, "cierraEn" to n.faltaParaCerrar(), "puntos" to t.size,
+                js("id" to v.id, "inicio" to v.inicio, "km" to v.km, "segMov" to v.segMov, "velMax" to v.velMax, "consumo" to js(n.consumoViaje(v)), "origen" to v.origen.name, "modo" to v.modo.clave, "auto" to v.auto, "cierraEn" to n.faltaParaCerrar(), "puntos" to t.size,
                     "traza" to if (c.larga("viaje") == v.id && c.larga("puntos") == t.size.toLong()) null else lista(t.map { lista(it.toList()) })) },
             "desnivel" to if (ds.min == null) JSObject() else js("min" to ds.min, "max" to ds.max, "subida" to ds.subida, "bajada" to ds.bajada),
             "recarga" to n.ajustes.recarga?.let { js("litros" to it.litros, "antes" to it.antes, "despues" to it.despues, "hora" to it.hora, "lleno" to it.lleno, "auto" to n.ajustes.recargaAuto.takeIf { x -> x > 0 }) },
@@ -204,7 +204,7 @@ class Puente : Plugin() {
 
     /* ---------- ajustes ---------- */
 
-    private fun ajustesJson() = n.ajustes.let { js("iniciarAuto" to it.iniciarAuto, "iniciarObd" to it.iniciarObd, "iniciarMov" to it.iniciarMov, "iniciarPie" to it.iniciarPie, "avisoEspera" to it.avisoEspera, "espera" to it.espera, "avisoNafta" to it.avisoNafta, "cartelesAuto" to it.cartelesAuto, "tema" to it.tema, "asistente" to it.asistente, "tactil" to it.tactil, "rango" to it.rango) }
+    private fun ajustesJson() = n.ajustes.let { js("siempre" to it.siempre, "iniciarAuto" to it.iniciarAuto, "iniciarObd" to it.iniciarObd, "iniciarMov" to it.iniciarMov, "iniciarPie" to it.iniciarPie, "avisoEspera" to it.avisoEspera, "espera" to it.espera, "avisoNafta" to it.avisoNafta, "cartelesAuto" to it.cartelesAuto, "tema" to it.tema, "asistente" to it.asistente, "tactil" to it.tactil, "rango" to it.rango) }
     @PluginMethod fun ajustes(c: PluginCall) = c.resolve(ajustesJson())
     @PluginMethod fun actualizarClima(c: PluginCall) = c.probar { Clima.ya() }
     @PluginMethod fun buscarVersion(c: PluginCall) = fondo(c) { try { Version.ya(context) } catch (e: Exception) { throw Aviso("No se pudo preguntar. Fijate si hay internet.") }; js("hay" to (Version.nueva(context) != null)) }
@@ -213,7 +213,7 @@ class Puente : Plugin() {
     @PluginMethod fun ponerAjuste(c: PluginCall) = c.probar {
         val a = n.ajustes; fun si() = c.getBoolean("valor")!!
         when (c.getString("cual")) {
-            "iniciarAuto" -> a.iniciarAuto = si(); "iniciarObd" -> a.iniciarObd = si(); "iniciarMov" -> a.iniciarMov = si(); "iniciarPie" -> a.iniciarPie = si(); "avisoEspera" -> a.avisoEspera = si(); "cartelesAuto" -> a.cartelesAuto = si(); "asistente" -> a.asistente = si(); "tactil" -> com.tablero.app.auto.ServicioTactil.prender(context, si())
+            "siempre" -> a.siempre = si(); "iniciarAuto" -> a.iniciarAuto = si(); "iniciarObd" -> a.iniciarObd = si(); "iniciarMov" -> a.iniciarMov = si(); "iniciarPie" -> a.iniciarPie = si(); "avisoEspera" -> a.avisoEspera = si(); "cartelesAuto" -> a.cartelesAuto = si(); "asistente" -> a.asistente = si(); "tactil" -> com.tablero.app.auto.ServicioTactil.prender(context, si())
             // Al apagarla, se va también la que esté a la vista.
             "avisoNafta" -> { a.avisoNafta = modo(c); if (a.avisoNafta == com.tablero.app.Canales.NO) com.tablero.app.AvisoCarga.sacar(context) }
             "espera" -> a.espera = c.getInt("valor")!!.coerceIn(1, 60); "rango" -> a.rango = c.getInt("valor")!!.takeIf { it in Nucleo.RANGOS } ?: 300; "tema" -> a.tema = c.getString("valor")!!
@@ -230,6 +230,7 @@ class Puente : Plugin() {
     @SuppressLint("BatteryLife")
     @PluginMethod fun pedirPermiso(c: PluginCall) = c.probar {
         val id = c.getString("id")!!; val p = Permisos.de(id)
+        if (id == "inicio") { abrirMarca(); return@probar permisosJson() }
         if (id == "bateria") activity.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
         if (p.isEmpty() || Permisos.tiene(context, id)) return@probar permisosJson()
         enEspera?.resolve(permisosJson()); enEspera = c; pedido = id to System.currentTimeMillis(); activity.runOnUiThread { pedir.launch(p) }; Despues
@@ -238,18 +239,21 @@ class Puente : Plugin() {
     /** Las pantallas de Android, y las propias de cada marca, que son las que cierran las apps de fondo. */
     @PluginMethod fun abrirAjuste(c: PluginCall) = c.probar {
         when (c.getString("cual")) {
+            // Si no están activadas, Android abre la información del celu, que es donde se activan.
+            "desarrollador" -> runCatching { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.onFailure { activity.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
             "bluetooth" -> activity.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
             "avisos" -> activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-            "marca" -> {
+            "marca" -> abrirMarca()
+            else -> abrirApp()
+        }; null
+    }
+    private fun abrirMarca() {
                 for ((p, x) in listOf(
                     "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity", "com.samsung.android.lool" to "com.samsung.android.sm.ui.battery.BatteryActivity",
                     "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity", "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
                     "com.oplus.safecenter" to "com.oplus.safecenter.permission.startup.StartupAppListActivity", "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
-                )) if (runCatching { activity.startActivity(Intent().setComponent(ComponentName(p, x))) }.isSuccess) return@probar null
+                )) if (runCatching { activity.startActivity(Intent().setComponent(ComponentName(p, x))) }.isSuccess) return
                 abrirApp()
-            }
-            else -> abrirApp()
-        }
     }
     private fun textoMarca() = when (Build.MANUFACTURER.lowercase()) {
         "xiaomi", "redmi", "poco" -> "En «Inicio automático» activá Tablero. Después, en la información de la app: Batería, «Sin restricciones». Y en Recientes, mantené apretada Tablero y tocá el candado."

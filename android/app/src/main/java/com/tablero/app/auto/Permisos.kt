@@ -22,6 +22,12 @@ object Permisos {
     fun tiene(c: Context, id: String): Boolean =
         if (id == "bateria") c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
         else de(id).filter { it != Manifest.permission.ACCESS_COARSE_LOCATION }.all { c.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-    fun estado(c: Context) = nombres.map { Triple(it.first, it.second, tiene(c, it.first)) }
+    fun estado(c: Context) = nombres.map { Triple(it.first, it.second, tiene(c, it.first)) } + listOfNotNull(inicioSolo(c)?.let { Triple("inicio", "Inicio automático", it) })
+    /**
+     * El «Inicio automático» de Xiaomi: sin él, si el celu cierra la app nada la puede volver a abrir (el 31/12/2026 el X7 la
+     * cerró al empezar un viaje y volvió a los 10 minutos). No hay una forma pública de saberlo; null, no se sabe.
+     */
+    private fun inicioSolo(c: Context): Boolean? = if (Build.MANUFACTURER.lowercase() !in setOf("xiaomi", "redmi", "poco")) null
+        else runCatching { Class.forName("android.miui.AppOpsUtils").getMethod("getApplicationAutoStart", Context::class.java, String::class.java).invoke(null, c, c.packageName) as Int }.getOrNull()?.let { it == 0 }
     fun faltan(c: Context) = nombres.filter { !tiene(c, it.first) }
 }

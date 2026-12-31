@@ -7,7 +7,7 @@ import maplibre from 'maplibre-gl';
 
 import noche from './calles/mapa-noche.json';
 import claro from './calles/mapa-dia.json';
-import { Explica, usarTam, usarVisto } from './piezas.jsx';
+import { Explica, Icono, usarTam, usarVisto } from './piezas.jsx';
 import { distancia, encuadre } from './lib/pelicula.js';
 import { capa } from './estela.js';
 
@@ -92,21 +92,29 @@ export function FotoRecorrido({ clave, tramos, aire, paradas, tema }) {
 }
 
 /** Primero la foto y la línea, que se dibuja; el mapa de verdad se arma cuando la pantalla ya entró, y toma su lugar. */
-export function MapaRecorrido({ clave, tramos, aire, paradas }) {
+/** `ahora`: además, dónde está y lo que va del viaje en marcha: { aca, traza }. */
+export function MapaRecorrido({ clave, tramos, aire, paradas, ahora }) {
   const [vivo, pon] = useState(false), [listo, ponListo] = useState(false), [tapa, ponTapa] = useState(true);
   useEffect(() => { const t = setTimeout(() => pon(true), 1500); return () => clearTimeout(t); }, []);
   useEffect(() => { if (listo) { const t = setTimeout(() => ponTapa(false), 900); return () => clearTimeout(t); } }, [listo]);
+  if (ahora && (tramos.length || ahora.aca || ahora.traza.length > 1)) return <MapaFijo tramos={tramos} aire={aire} paradas={paradas} ahora={ahora} />;
   if (!tramos.length) return <div className="llena sin-datos"><Explica>Sin ubicación: no hay recorrido para mostrar.</Explica></div>;
   return <>{vivo && <MapaFijo tramos={tramos} aire={aire} paradas={paradas} alListo={() => ponListo(true)} />}{tapa && <div className={`tapa-mapa ${listo ? 'fuera' : ''}`}><FotoRecorrido clave={clave} tramos={tramos} aire={aire} paradas={paradas} /></div>}</>;
 }
-function MapaFijo({ tramos, aire, paradas, alListo }) {
-  const caja = useRef(null);
-  usarMapa(caja, true, (m) => {
-    m.addSource('viaje', { type: 'geojson', data: linea(tramos) }); m.addLayer(trazo('viaje', css('--turquesa'), 4.5));
-    for (const x of marcas(tramos, paradas)) { m.addSource(x.id, { type: 'geojson', data: punto(x.d) }); m.addLayer(circulo(x.id, x.color, x.borde, 5, 2.5)); }
-    m.jumpTo(camara(tramos, caja.current.clientWidth, caja.current.clientHeight, aire)); m.once('idle', alListo);
+function MapaFijo({ tramos, aire, paradas, alListo, ahora }) {
+  const caja = useRef(null), [listo, pon] = useState(false), t = ahora?.traza ?? [], aca = ahora?.aca, visto = useRef(null);
+  // Quieto, el GPS tiembla unos metros: no se vuelve a dibujar.
+  if (aca && (!visto.current || distancia(...visto.current, ...aca) > 0.004)) visto.current = aca; const en = aca ? visto.current : null;
+  const r = usarMapa(caja, true, (m) => {
+    const todo = ahora ? [...tramos, ...(t.length > 1 ? [t] : []), ...(!tramos.length && t.length < 2 && en ? [[en, en]] : t.length > 1 && en ? [[en]] : [])] : tramos;
+    m.addSource('viaje', { type: 'geojson', data: linea(tramos) }); m.addLayer(trazo('viaje', css('--turquesa'), 4.5, ahora && t.length > 1 ? 0.55 : 1));
+    for (const x of tramos.length ? marcas(tramos, paradas) : []) { m.addSource(x.id, { type: 'geojson', data: punto(x.d) }); m.addLayer(circulo(x.id, x.color, x.borde, 5, 2.5)); }
+    if (ahora) { const c = css('--turquesa'); m.addSource('ahora', { type: 'geojson', data: nada }); m.addLayer(trazo('ahora', c, 5)); m.addSource('aca', { type: 'geojson', data: nada }); m.addLayer({ ...circulo('halo', c, c, 19, 0, 'aca'), paint: { 'circle-radius': 19, 'circle-color': c, 'circle-opacity': 0.22 } }); m.addLayer(circulo('aca', c, '#ffffff', 8, 3)); }
+    const k = camara(todo, caja.current.clientWidth, caja.current.clientHeight, aire); m.jumpTo({ ...k, zoom: Math.min(k.zoom, 16) }); if (alListo) m.once('idle', alListo); pon(true);
   });
-  return <div className="llena" ref={caja} />;
+  useEffect(() => { const m = r.current; if (m && ahora) m.getSource('ahora').setData(t.length > 1 ? linea([en ? [...t, en] : t]) : nada); }, [t.length, t[0]?.[0], en, listo]);
+  useEffect(() => { const m = r.current; if (m && ahora) m.getSource('aca').setData(en ? punto(en) : nada); }, [en, listo]);
+  return <><div className="llena" ref={caja} />{en && <button type="button" className="donde-estoy" aria-label="Ir a donde estoy" onClick={(e) => { e.stopPropagation(); const m = r.current; m?.easeTo({ center: [en[1], en[0]], zoom: Math.max(m.getZoom(), 15.5), offset: [0, -10], duration: 700 }); }}><Icono n="lugar" t={24} /></button>}</>;
 }
 
 /**

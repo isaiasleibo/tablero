@@ -7,6 +7,9 @@ import { CLAVES, inicial, tablero } from './lib/puente.js';
 const ESPERAS = [[2, 'A los 2 min'], [5, 'A los 5 min'], [10, 'A los 10 min'], [15, 'A los 15 min']], TEMAS = [['auto', 'Automático'], ['oscuro', 'Oscuro'], ['claro', 'Claro']];
 const describir = (x) => [COMBUSTIBLES[x.combustible], x.tanque != null && `tanque de ${num(x.tanque)} ${x.combustible === 'gnc' ? 'm³' : 'litros'}`, x.anio].filter(Boolean).join(', ') || 'Faltan datos';
 /** Cada permiso, explicado: lo usan la lista de permisos y el asistente. */
+export const DETECTAR = [[true, 'Ubicación todo el tiempo', 'Lo más preciso: graba desde el momento en que salís. Gasta más batería.'], [false, 'Actividad física', 'Espera a que Android avise que te movés. Gasta menos, pero puede empezar unos minutos tarde.']];
+/** El punto azul lo dibuja Android: la app no lo puede apagar, sólo llevar hasta donde quizás está la llave. */
+export const PUNTO = inicial.celu === 'samsung' ? null : ['Sacar el punto azul', `Cuando una app usa la ubicación, Android muestra un punto azul arriba. Tablero no lo puede apagar, pero algunos celus tienen la llave en las Opciones de desarrollador: buscá «Indicador de ubicación en la barra de estado» y apagala. Si no figura, tu celu no lo permite. Al reiniciar puede volver.${/xiaomi|redmi|poco/.test(inicial.celu ?? '') ? ' Si no tenés esas opciones: Ajustes, Sobre el teléfono, y tocá siete veces la versión de HyperOS. Después están en Ajustes adicionales.' : ' Si no tenés esas opciones: Ajustes, Información del teléfono, y tocá siete veces el número de compilación.'}`];
 export const DETALLES = {
   avisos: ['Ver el viaje que se graba', 'Notificaciones', 'Mientras se graba un viaje queda un aviso con la distancia y el tiempo.', 'campana'],
   ubicacion: ['Recorrido, altura y velocidad', 'Ubicación', 'Para el recorrido, la altura y la velocidad cuando el auto no las comparte. Elegí «Mientras se usa la app» y la ubicación precisa.', 'lugar'],
@@ -14,6 +17,7 @@ export const DETALLES = {
   actividad: ['Darse cuenta de que saliste', 'Actividad física', 'Android avisa cuando caminás, vas en bici o en un vehículo, sin usar la ubicación. Recién ahí se prende el GPS y se graba.', 'viaje'],
   bluetooth: ['Conectarse al OBD2', 'Bluetooth', 'Para conectarse a un adaptador OBD2, si tenés. La app sólo lee: nunca escribe nada en el auto.', 'bluetooth'],
   auto: ['Combustible, velocidad y kilometraje', 'Datos del auto', 'El combustible, la velocidad y el kilometraje que el auto comparte por Android Auto.', 'auto'],
+  inicio: ['Que se vuelva a abrir si el celu la cierra', 'Inicio automático', 'Es de Xiaomi: sin esto, si el celu cierra la app en medio de un viaje, se pierde el resto.', 'grabar'],
   bateria: ['Que Android no la cierre', 'Batería sin restricciones', 'Si no, Android puede cerrar la app en medio de un viaje. En la pantalla o el cartel que se abre, elegí «Sin restricciones» o «Permitir».', 'pila'],
 };
 
@@ -21,12 +25,13 @@ export function LosAjustes({ f }) {
   const a = usarAndar(), { aj, faltan } = a, [elige, pon] = useState('');
   return <>
     <Lista titulo="Auto"><Fila nombre={f.auto?.nombre ?? 'Agregar tu auto'} detalle={f.auto?.tanque != null ? describir(f.auto) : 'Falta la capacidad del tanque'} icono="auto" onClick={() => a.abrir('autos')} /></Lista>
-    <Lista titulo="Grabar solo" pie="Mientras espera, el GPS está apagado: se prende cuando el celu nota que saliste. En vehículo se guarda desde 500 m, y a pie o en bici, desde 300.">
+    <Lista titulo="Grabar solo" pie={`${aj.siempre ? 'La ubicación queda prendida para saber en qué momento salís' : 'Mientras espera, el GPS está apagado: se prende cuando el celu nota que saliste'}. En vehículo se guarda desde 500 m, y a pie o en bici, desde 300.`}>
+      <Fila nombre="Cómo darse cuenta de que salís" detalle={DETECTAR.find((x) => x[0] === aj.siempre)?.[1]} icono="lugar" onClick={() => pon('siempre')} />
       <FilaLlave nombre="Al conectar Android Auto" detalle="Sin abrir la app en ningún lado" icono="grabar" si={aj.iniciarAuto} onCambio={(x) => a.ajustar('iniciarAuto', x)} />
       <FilaLlave nombre="Al arrancar, con el OBD2" detalle={f.obd.equipo ? 'Se conecta solo al adaptador' : 'Cuando elijas un adaptador'} icono="motor" si={aj.iniciarObd} onCambio={(x) => a.ajustar('iniciarObd', x)} />
       <FilaLlave nombre="En cualquier vehículo" detalle="Si no se sabe cuál es, queda como no identificado" icono="viaje" si={aj.iniciarMov} onCambio={(x) => a.ajustar('iniciarMov', x)} />
       <FilaLlave nombre="Caminatas y bici" detalle="Con el recorrido y las paradas" icono="pie" si={aj.iniciarPie} onCambio={(x) => a.ajustar('iniciarPie', x)} />
-      {aj.iniciarPie && faltan.some((x) => x.id === 'actividad') && <Fila nombre="Falta «Actividad física»" detalle="Sin ese permiso no se detectan las caminatas. Tocá para darlo" icono="aviso" tono="var(--naranja)" onClick={() => a.pedir('actividad')} />}
+      {aj.iniciarPie && !aj.siempre && faltan.some((x) => x.id === 'actividad') && <Fila nombre="Falta «Actividad física»" detalle="Sin ese permiso no se detectan las caminatas. Tocá para darlo" icono="aviso" tono="var(--naranja)" onClick={() => a.pedir('actividad')} />}
       <Fila nombre="Terminar al apagar el auto" detalle={`${ESPERAS.find((x) => x[0] === aj.espera)?.[1] ?? `A los ${aj.espera} min`}. Si lo volvés a prender antes, sigue el mismo viaje`} icono="detener" onClick={() => pon('espera')} />
     </Lista>
     <Lista titulo="Cargas de nafta"><Fila nombre="Widget para anotar cargas" detalle="En la pantalla de inicio del celu" icono="widget" onClick={() => a.hacer(() => tablero.ponerWidget())} /></Lista>
@@ -35,12 +40,15 @@ export function LosAjustes({ f }) {
     <Lista titulo="App" pie={`${f.nube.hay ? '' : 'Todo se guarda sólo en este celu. '}Mapas de OpenFreeMap, con datos de OpenStreetMap.`}>
       <Fila nombre="Permisos" detalle={faltan.length ? `Faltan ${faltan.length}: ${faltan.map((x) => x.nombre).join(', ')}` : 'Todos dados'} icono="escudo" tono={faltan.length ? 'var(--naranja)' : 'var(--verde)'} onClick={() => a.abrir('permisos')} />
       <Fila nombre="Notificaciones" detalle="Cuáles llegan, y cómo" icono="campana" onClick={() => a.abrir('notificaciones')} />
+      {PUNTO && <Fila nombre="Punto azul de la ubicación" detalle="Cómo sacarlo de la barra de arriba" icono="lugar" onClick={() => pon('punto')} />}
       <Fila nombre="Tema" detalle={TEMAS.find((x) => x[0] === aj.tema)?.[1]} icono="tema" onClick={() => pon('tema')} />
       <Fila nombre="Corregir la altura" detalle={f.correccion ? `Con una corrección de ${num(f.correccion)} m` : 'Si sabés la altura real de donde estás'} icono="altimetro" onClick={() => a.abrir('altura')} />
       <Fila nombre={f.version?.nueva ? `Hay una versión nueva: ${f.version.nueva.numero}` : 'Buscar actualizaciones'} detalle={`Tenés la ${f.version?.actual ?? '--'}`} icono="celu" tono={f.version?.nueva ? 'var(--turquesa)' : undefined} onClick={() => (f.version?.nueva ? a.abrir('version') : a.hacer(async () => ((await tablero.buscarVersion()).hay ? a.abrir('version') : a.avisar('Tenés la última versión'))))} />
       <Fila nombre="Diagnóstico" detalle="Qué datos llegan y de dónde" icono="info" onClick={() => a.abrir('diagnostico')} />
     </Lista>
     {elige === 'espera' && <Elegir titulo="Terminar al apagar el auto" texto="El viaje queda guardado hasta el momento en que lo apagaste o desconectaste." l={ESPERAS} cual={aj.espera} alCerrar={() => pon('')} alElegir={(x) => a.ajustar('espera', x)} />}
+    {elige === 'siempre' && <Hoja titulo="Cómo darse cuenta de que salís" alCerrar={() => pon('')}>{(cerrar) => DETECTAR.map(([k, n, d]) => <Fila key={n} nombre={n} detalle={d} final={k === aj.siempre ? <Icono n="tilde" t={24} style={{ color: 'var(--turquesa)' }} /> : <span />} onClick={() => cerrar(() => a.ajustar('siempre', k))} />)}</Hoja>}
+    {elige === 'punto' && <Hoja titulo={PUNTO[0]} texto={PUNTO[1]} alCerrar={() => pon('')}>{(cerrar) => <Boton onClick={() => cerrar(() => a.hacer(() => tablero.abrirAjuste({ cual: 'desarrollador' })))}>Abrir esas opciones</Boton>}</Hoja>}
     {elige === 'tema' && <Elegir titulo="Tema" texto="En el auto, el día y la noche los maneja Android Auto." l={TEMAS} cual={aj.tema} alCerrar={() => pon('')} alElegir={(x) => a.ajustar('tema', x)} />}
   </>;
 }
@@ -87,8 +95,8 @@ export function LasNotificaciones() {
     <Lista titulo="Preguntas" pie="No salta en la pantalla. Si la apagás, te espera adentro de la app.">{Object.entries(elegibles).map(([k, [n, d]]) => <Fila key={k} nombre={n} detalle={d} icono={k === 'avisoNafta' ? 'consumo' : 'auto'} valor={modo(k)} onClick={() => pon(k)} />)}</Lista>
     <Lista titulo="Mientras funciona" pie="Grabando, Android obliga a mostrarla: sin ella corta la ubicación y al viaje le faltarían partes. No suena, y se va al terminar.">
       <Fila nombre="Grabando un trayecto" detalle="La distancia y el tiempo" icono="grabar" valor="Siempre" />
-      <FilaLlave nombre="Esperando que salgas" detalle="Si la ocultás, en algunos celus (Xiaomi, Redmi, POCO) puede empezar tarde o no detectar un viaje" icono="campana" si={aj.avisoEspera} onCambio={(x) => a.ajustar('avisoEspera', x)} />
-      {!aj.avisoEspera && falta('actividad') && <Fila nombre="Falta «Actividad física»" detalle="Sin ese permiso y con la espera oculta, se pueden perder viajes. Tocá para darlo" icono="aviso" tono="var(--naranja)" onClick={() => a.pedir('actividad')} />}
+      {aj.siempre ? <Fila nombre="Esperando que salgas" detalle="Con la ubicación todo el tiempo, Android obliga a mostrarla" icono="campana" valor="Siempre" /> : <FilaLlave nombre="Esperando que salgas" detalle="Si la ocultás, en algunos celus (Xiaomi, Redmi, POCO) puede empezar tarde o no detectar un viaje" icono="campana" si={aj.avisoEspera} onCambio={(x) => a.ajustar('avisoEspera', x)} />}
+      {!aj.siempre && !aj.avisoEspera && falta('actividad') && <Fila nombre="Falta «Actividad física»" detalle="Sin ese permiso y con la espera oculta, se pueden perder viajes. Tocá para darlo" icono="aviso" tono="var(--naranja)" onClick={() => a.pedir('actividad')} />}
     </Lista>
     <Lista titulo="En la pantalla del auto"><FilaLlave nombre="Carteles" detalle="Aparecen un momento. Por ejemplo, si se corta el OBD2" icono="auto" si={aj.cartelesAuto} onCambio={(x) => a.ajustar('cartelesAuto', x)} /></Lista>
     <Lista><Fila nombre="Notificaciones en Android" detalle="Los ajustes del celu para Tablero" icono="celu" onClick={() => a.hacer(() => tablero.abrirAjuste({ cual: 'avisos' }))} /></Lista>

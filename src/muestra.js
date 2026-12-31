@@ -15,7 +15,7 @@ const viajes = [[3, 18.4], [5, 31.2], [27, 8.6], [75, 142.7]].map(([h, km], i) =
 if (si('mezcla')) { const sin = { auto: null, autoNombre: null, litros: null, precio: null, fuente: null }; Object.assign(viajes[0], sin, { modo: 'PIE', km: 1.8, segMov: 1420, velMax: 7, simulado: 0 }); Object.assign(viajes[1], sin); Object.assign(viajes[3], sin, { modo: 'BICI', km: 12.4 }); }
 const puntos = (id) => pts.slice(id === 4 ? 170 : (id - 1) * 75).slice(0, 80).map(([la, lo], k) => [viajes[id - 1].inicio + k * 4000 + (id === 2 && k > 40 ? 1_260_000 : 0), la, lo, 60 + 40 * Math.sin(k / 20), 450 + 50 * Math.sin(k / 50)]);
 let grabando = !si('parado') && !si('vacio'), hayAuto = !si('vacio');
-const aj = { iniciarAuto: true, iniciarObd: true, iniciarMov: true, iniciarPie: true, avisoEspera: true, espera: 5, avisoNafta: 'silencio', cartelesAuto: true, tema: q.get('tema') || 'oscuro', asistente: !si('asistente'), correccion: 0, rango: 600, tactil: true };
+const aj = { siempre: !si('actividad'), iniciarAuto: true, iniciarObd: true, iniciarMov: true, iniciarPie: true, avisoEspera: true, espera: 5, avisoNafta: 'silencio', cartelesAuto: true, tema: q.get('tema') || 'oscuro', asistente: !si('asistente'), correccion: 0, rango: 600, tactil: true };
 const recarga = { litros: 32, antes: 20, despues: 78, hora: ahora, lleno: false };
 const cargas = [[2, 42.3, true], [12, 38, true], [20, 20, false]].map(([d, litros, lleno], i) => ({ id: i + 1, hora: ahora - d * 24 * H, litros, precio: litros * 1890, lleno, odometro: null }));
 const D = { vel: [78, 'AUTO'], altura: [438, 'GPS'], pendiente: [2.4, 'CALCULO'], rumbo: [312, 'GPS'], nivel: [63, 'OBD'], autonomia: [337, 'CALCULO'], odometro: [18433, 'OBD'], rpm: [1840, 'OBD'], tempMotor: [91, 'OBD'], carga: [41, 'OBD'], acelerador: [24, 'OBD'], map: [122, 'OBD'], turbo: [0.32, 'OBD'], voltaje: [14.1, 'OBD'], tempAdmision: [34, 'OBD'], avance: [18.5, 'OBD'], tiempoMotor: [1420, 'OBD'], lh: [7.4, 'CALCULO'], l100: [9.5, 'CALCULO'], lat: [hechos.at(-1)[0], 'GPS'], lon: [hechos.at(-1)[1], 'GPS'] };
@@ -25,12 +25,12 @@ const equipos = [['OBDII', 1, 1, 1], ['Mi parlante', 1], ['TV Samsung', 1], ['Au
 let buscaHasta = 0;
 
 const m = {
-  arranque: () => ({ claves, ventana: si('ventana'), marca: 'En «Inicio automático» activá Tablero. Después, en la información de la app: Batería, «Sin restricciones». Y en Recientes, mantené apretada Tablero y tocá el candado.', ajustes: { ...aj } }),
+  arranque: () => ({ claves, ventana: si('ventana'), celu: q.get('celu') || 'xiaomi', marca: 'En «Inicio automático» activá Tablero. Después, en la información de la app: Batería, «Sin restricciones». Y en Recientes, mantené apretada Tablero y tocá el candado.', ajustes: { ...aj } }),
   estado: () => ({
     datos: datos(), hora: Date.now(), conectado: grabando, marca: 'Ram', modelo: 'Rampage', anio: 2024, combustible: 'nafta', auto: hayAuto ? auto : null, simulado: false, rango: aj.rango, tema: aj.tema, correccion: aj.correccion,
     obd: grabando ? { estado: 'CONECTADO', texto: 'Conectado', detalle: 'ELM327 v2.1', protocolo: 'ISO 15765-4 (CAN 29/500)', soportados: 38, equipo: 'OBDII' } : { estado: 'DESCONECTADO', texto: 'Desconectado', detalle: 'Apagado', soportados: 0, equipo: null },
     instantaneo: grabando ? { valor: 7.4, fuente: 'OBD2', medido: false } : null, promedio: grabando ? { valor: 10.3, fuente: 'Este viaje, con el OBD2', medido: false } : null, precioLitro: 1890,
-    viaje: grabando ? { id: 1, inicio: ahora - 1394000, km: 18.4, velMax: 112, consumo: { valor: 1.89, fuente: 'OBD2', medido: false }, origen: 'AUTO', modo: si('camina') ? 'PIE' : null, auto: si('camina') || si('ajeno') ? null : 1, cierraEn: si('corte') ? 187000 : null, puntos: hechos.length, traza: hechos } : null,
+    viaje: grabando ? { id: 1, inicio: ahora - 1394000, km: 18.4, segMov: 1200, velMax: 112, consumo: { valor: 1.89, fuente: 'OBD2', medido: false }, origen: 'AUTO', modo: si('camina') ? 'PIE' : null, auto: si('camina') || si('ajeno') ? null : 1, cierraEn: si('corte') ? 187000 : null, puntos: hechos.length, traza: hechos } : null,
     desnivel: grabando ? { min: 402, max: 451, subida: 86, bajada: 50 } : {}, recarga: si('recarga') ? recarga : null, aviso: null,
     nube: si('nube') ? { hay: true, mail: 'ana@ejemplo.com', ultima: ahora - 9e5, error: null, ocupada: false, conflictos: 1, cedido: si('cedido') } : { hay: false, conflictos: 0 },
     climaEs: { pidiendo: false, porque: si('sinclima') ? 'Sin internet. Se actualiza solo cuando vuelve' : null, hora: ahora },

@@ -491,7 +491,7 @@ object Nucleo {
     private fun detectada(a: Auto, x: Cargado) {
         ajustes.guardarAntes(claveNivel, recarga.antes); Registro.evento("Carga: de ${x.antes.roundToInt()} a ${x.despues.roundToInt()} %, unos ${x.litros.roundToInt()} litros")
         // Si ya la anotó por su cuenta, no se pregunta.
-        if (!ajustes.avisarCarga || base.cargas(a.id).any { kotlin.math.abs(it.hora - x.hora) < 90 * 60_000L }) return
+        if (base.cargas(a.id).any { kotlin.math.abs(it.hora - x.hora) < 90 * 60_000L }) return
         val y = ajustes.recarga?.seguida(x) ?: x
         ajustes.recarga = y; ajustes.recargaAuto = a.id
         com.tablero.app.AvisoCarga.mostrar(ctx, y)

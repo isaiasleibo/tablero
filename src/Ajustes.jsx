@@ -26,13 +26,13 @@ export function LosAjustes({ f }) {
       <FilaLlave nombre="Al arrancar, con el OBD2" detalle={f.obd.equipo ? 'Se conecta solo al adaptador' : 'Cuando elijas un adaptador'} icono="motor" si={aj.iniciarObd} onCambio={(x) => a.ajustar('iniciarObd', x)} />
       <FilaLlave nombre="Al moverme en auto" detalle="Te pregunta si es el tuyo. Podés contestar después" icono="viaje" si={aj.iniciarMov} onCambio={(x) => a.ajustar('iniciarMov', x)} />
       <Fila nombre="Terminar al apagar el auto" detalle={`${ESPERAS.find((x) => x[0] === aj.espera)?.[1] ?? `A los ${aj.espera} min`}. Si lo volvés a prender antes, sigue el mismo viaje`} icono="detener" onClick={() => pon('espera')} />
-      <FilaLlave nombre="Mostrar «Esperando un viaje»" detalle="Si lo ocultás, en celus que cierran las apps de fondo (Xiaomi, Redmi, POCO) puede no detectar algún viaje" icono="campana" si={aj.avisoEspera} onCambio={(x) => a.ajustar('avisoEspera', x)} />
     </Lista>
-    <Lista titulo="Cargas de nafta"><FilaLlave nombre="Avisar cuando cargo" detalle="Si el auto comparte el nivel del tanque" icono="campana" si={aj.avisarCarga} onCambio={(x) => a.ajustar('avisarCarga', x)} /><Fila nombre="Widget para anotar cargas" detalle="En la pantalla de inicio del celu" icono="widget" onClick={() => a.hacer(() => tablero.ponerWidget())} /></Lista>
+    <Lista titulo="Cargas de nafta"><Fila nombre="Widget para anotar cargas" detalle="En la pantalla de inicio del celu" icono="widget" onClick={() => a.hacer(() => tablero.ponerWidget())} /></Lista>
     <Lista titulo="Android Auto" pie="Si Tablero no aparece en el auto, apagala: vuelve la de siempre, que tarda más en responder pero anda en todos y lee la velocidad que comparte el auto. Después de cambiarla, volvé a conectar el celu."><FilaLlave nombre="Interfaz táctil" detalle="Responde al instante" icono="auto" si={aj.tactil} onCambio={(x) => a.ajustar('tactil', x)} /></Lista>
     <Lista titulo="Cuenta"><Fila nombre={f.nube.hay ? f.nube.mail ?? 'Tu cuenta' : 'Tus viajes en varios celus'} detalle={f.nube.hay ? f.nube.error ?? 'Sincronizada' : 'Entrando con Google. Es optativo'} icono="nube" tono={f.nube.error ? 'var(--naranja)' : undefined} onClick={() => a.abrir('cuenta')} /></Lista>
     <Lista titulo="App" pie={`${f.nube.hay ? '' : 'Todo se guarda sólo en este celu. '}Mapas de OpenFreeMap, con datos de OpenStreetMap.`}>
       <Fila nombre="Permisos" detalle={faltan.length ? `Faltan ${faltan.length}: ${faltan.map((x) => x.nombre).join(', ')}` : 'Todos dados'} icono="escudo" tono={faltan.length ? 'var(--naranja)' : 'var(--verde)'} onClick={() => a.abrir('permisos')} />
+      <Fila nombre="Notificaciones" detalle="Cuáles llegan, y cómo" icono="campana" onClick={() => a.abrir('notificaciones')} />
       <Fila nombre="Tema" detalle={TEMAS.find((x) => x[0] === aj.tema)?.[1]} icono="tema" onClick={() => pon('tema')} />
       <Fila nombre="Corregir la altura" detalle={f.correccion ? `Con una corrección de ${num(f.correccion)} m` : 'Si sabés la altura real de donde estás'} icono="altimetro" onClick={() => a.abrir('altura')} />
       <Fila nombre={f.version?.nueva ? `Hay una versión nueva: ${f.version.nueva.numero}` : 'Buscar actualizaciones'} detalle={`Tenés la ${f.version?.actual ?? '--'}`} icono="celu" tono={f.version?.nueva ? 'var(--turquesa)' : undefined} onClick={() => (f.version?.nueva ? a.abrir('version') : a.hacer(async () => ((await tablero.buscarVersion()).hay ? a.abrir('version') : a.avisar('Tenés la última versión'))))} />
@@ -74,6 +74,25 @@ function SuReconocer({ id }) {
     <FilaLlave nombre="Auto preferido" detalle="El primero cuando te pregunto" icono="auto" si={!!x.preferido} onCambio={(si) => a.hacer(async () => { await tablero.preferirAuto({ id: si ? id : null }); a.cambio(); })} />
     {x.reconoce?.length > 0 && <Fila nombre="Se reconoce solo" detalle={`Por ${x.reconoce.join(' y ')}`} icono="tilde" valor="Olvidar" onClick={() => a.hacer(async () => { await tablero.olvidarAuto({ id }); a.cambio(); a.avisar('La próxima vez te pregunto'); })} flecha={false} />}
   </Lista>;
+}
+
+const MODOS = [['silencio', 'En silencio'], ['sonido', 'Con sonido'], ['no', 'Apagada']];
+/** Qué avisa y cómo. Lo que se apaga acá se sigue viendo adentro de la app. */
+export function LasNotificaciones() {
+  const a = usarAndar(), { aj } = a, [elige, pon] = useState(''), falta = (id) => a.permisos.some((p) => p.id === id && !p.si);
+  const modo = (k) => MODOS.find((x) => x[0] === aj[k])?.[1], elegibles = { avisoViajes: ['Viajes sin contestar', 'Al terminar, si no se sabe si fue en tu auto. Hay una sola para todos.'], avisoNafta: ['Carga de nafta', 'Cuando sube el nivel del tanque, para anotar cuánto pagaste.'] };
+  return <Pagina titulo="Notificaciones">
+    {falta('avisos') && <Lista><Fila nombre="Android no las deja mostrar" detalle="Tocá para permitirlas" icono="aviso" tono="var(--naranja)" onClick={() => a.pedir('avisos')} /></Lista>}
+    <Lista titulo="Preguntas" pie="Ninguna salta en la pantalla. Si las apagás, las preguntas te esperan adentro de la app.">{Object.entries(elegibles).map(([k, [n, d]]) => <Fila key={k} nombre={n} detalle={d} icono={k === 'avisoNafta' ? 'consumo' : 'auto'} valor={modo(k)} onClick={() => pon(k)} />)}</Lista>
+    <Lista titulo="Mientras funciona" pie="Grabando, Android obliga a mostrarla: sin ella corta la ubicación y al viaje le faltarían partes. No suena, y se va al terminar.">
+      <Fila nombre="Grabando un viaje" detalle="La distancia y el tiempo" icono="grabar" valor="Siempre" />
+      <FilaLlave nombre="Esperando un viaje" detalle="Si la ocultás, en algunos celus (Xiaomi, Redmi, POCO) puede empezar tarde o no detectar un viaje" icono="campana" si={aj.avisoEspera} onCambio={(x) => a.ajustar('avisoEspera', x)} />
+      {!aj.avisoEspera && falta('actividad') && <Fila nombre="Falta «Actividad física»" detalle="Sin ese permiso y con la espera oculta, se pueden perder viajes. Tocá para darlo" icono="aviso" tono="var(--naranja)" onClick={() => a.pedir('actividad')} />}
+    </Lista>
+    <Lista titulo="En la pantalla del auto"><FilaLlave nombre="Carteles" detalle="Aparecen un momento. Por ejemplo, si se corta el OBD2" icono="auto" si={aj.cartelesAuto} onCambio={(x) => a.ajustar('cartelesAuto', x)} /></Lista>
+    <Lista><Fila nombre="Notificaciones en Android" detalle="Los ajustes del celu para Tablero" icono="celu" onClick={() => a.hacer(() => tablero.abrirAjuste({ cual: 'avisos' }))} /></Lista>
+    {elige && <Elegir titulo={elegibles[elige][0]} texto={elegibles[elige][1]} l={MODOS} cual={aj[elige]} alCerrar={() => pon('')} alElegir={(x) => a.ajustar(elige, x)} />}
+  </Pagina>;
 }
 
 export function LosPermisos() {

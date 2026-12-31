@@ -20,7 +20,7 @@ class ServicioAuto : CarAppService() {
 
 class Sesion : Session() {
     private var lector: LectorAuto? = null
-    private val alAvisar: (String) -> Unit = { t -> carContext.mainExecutor.execute { runCatching { CarToast.makeText(carContext, t, CarToast.LENGTH_LONG).show() } } }
+    private val alAvisar: (String) -> Unit = { t -> if (Nucleo.ajustes.cartelesAuto) carContext.mainExecutor.execute { runCatching { CarToast.makeText(carContext, t, CarToast.LENGTH_LONG).show() } } }
 
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {

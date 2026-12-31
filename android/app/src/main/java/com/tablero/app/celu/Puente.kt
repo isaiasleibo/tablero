@@ -208,15 +208,19 @@ class Puente : Plugin() {
 
     /* ---------- ajustes ---------- */
 
-    private fun ajustesJson() = n.ajustes.let { js("iniciarAuto" to it.iniciarAuto, "iniciarObd" to it.iniciarObd, "iniciarMov" to it.iniciarMov, "avisoEspera" to it.avisoEspera, "espera" to it.espera, "avisarCarga" to it.avisarCarga, "tema" to it.tema, "asistente" to it.asistente, "tactil" to it.tactil, "rango" to it.rango) }
+    private fun ajustesJson() = n.ajustes.let { js("iniciarAuto" to it.iniciarAuto, "iniciarObd" to it.iniciarObd, "iniciarMov" to it.iniciarMov, "avisoEspera" to it.avisoEspera, "espera" to it.espera, "avisoViajes" to it.avisoViajes, "avisoNafta" to it.avisoNafta, "cartelesAuto" to it.cartelesAuto, "tema" to it.tema, "asistente" to it.asistente, "tactil" to it.tactil, "rango" to it.rango) }
     @PluginMethod fun ajustes(c: PluginCall) = c.resolve(ajustesJson())
     @PluginMethod fun actualizarClima(c: PluginCall) = c.probar { Clima.ya() }
     @PluginMethod fun buscarVersion(c: PluginCall) = fondo(c) { try { Version.ya(context) } catch (e: Exception) { throw Aviso("No se pudo preguntar. Fijate si hay internet.") }; js("hay" to (Version.nueva(context) != null)) }
     @PluginMethod fun callarVersion(c: PluginCall) = c.probar { Version.callar(context) }
+    private fun modo(c: PluginCall) = c.getString("valor")?.takeIf { it in com.tablero.app.Canales.MODOS } ?: throw Aviso("Ajuste desconocido")
     @PluginMethod fun ponerAjuste(c: PluginCall) = c.probar {
         val a = n.ajustes; fun si() = c.getBoolean("valor")!!
         when (c.getString("cual")) {
-            "iniciarAuto" -> a.iniciarAuto = si(); "iniciarObd" -> a.iniciarObd = si(); "iniciarMov" -> a.iniciarMov = si(); "avisoEspera" -> a.avisoEspera = si(); "avisarCarga" -> a.avisarCarga = si(); "asistente" -> a.asistente = si(); "tactil" -> com.tablero.app.auto.ServicioTactil.prender(context, si())
+            "iniciarAuto" -> a.iniciarAuto = si(); "iniciarObd" -> a.iniciarObd = si(); "iniciarMov" -> a.iniciarMov = si(); "avisoEspera" -> a.avisoEspera = si(); "cartelesAuto" -> a.cartelesAuto = si(); "asistente" -> a.asistente = si(); "tactil" -> com.tablero.app.auto.ServicioTactil.prender(context, si())
+            // Al apagarla, se va también la que esté a la vista.
+            "avisoViajes" -> { a.avisoViajes = modo(c); if (a.avisoViajes == com.tablero.app.Canales.NO) com.tablero.app.AvisoViaje.mostrar(context, emptyList()) }
+            "avisoNafta" -> { a.avisoNafta = modo(c); if (a.avisoNafta == com.tablero.app.Canales.NO) com.tablero.app.AvisoCarga.sacar(context) }
             "espera" -> a.espera = c.getInt("valor")!!.coerceIn(1, 60); "rango" -> a.rango = c.getInt("valor")!!.takeIf { it in Nucleo.RANGOS } ?: 300; "tema" -> a.tema = c.getString("valor")!!
             else -> throw Aviso("Ajuste desconocido")
         }
@@ -240,6 +244,7 @@ class Puente : Plugin() {
     @PluginMethod fun abrirAjuste(c: PluginCall) = c.probar {
         when (c.getString("cual")) {
             "bluetooth" -> activity.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            "avisos" -> activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
             "marca" -> {
                 for ((p, x) in listOf(
                     "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity", "com.samsung.android.lool" to "com.samsung.android.sm.ui.battery.BatteryActivity",

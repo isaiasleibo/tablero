@@ -9,7 +9,7 @@ import { Inicio } from './Inicio.jsx';
 import { ElDia, Repetir, UnViaje, Viajes } from './Viajes.jsx';
 import { Consumos, UnaCarga, VentanaCarga } from './Consumo.jsx';
 import { Adaptador, Obds, Registro } from './Obd.jsx';
-import { CorregirAltura, Diagnostico, LosAjustes, LosAutos, LosPermisos, UnAuto } from './Ajustes.jsx';
+import { CorregirAltura, Diagnostico, LasNotificaciones, LosAjustes, LosAutos, LosPermisos, UnAuto } from './Ajustes.jsx';
 import { Conflictos, Cuenta } from './Cuenta.jsx';
 import { Clima } from './Clima.jsx';
 import { Encima } from './encima.jsx';
@@ -18,7 +18,7 @@ import { Asistente } from './Asistente.jsx';
 
 const PARTES = [['inicio', 'Inicio', 'casa'], ['viajes', 'Viajes', 'viaje'], ['consumo', 'Consumo', 'consumo'], ['obd', 'OBD2', 'motor'], ['ajustes', 'Ajustes', 'ajustes']];
 /** Lo que se abre encima de una sección: `a.abrir('dia', { ids })`. */
-const ENCIMA = { viaje: UnViaje, dia: ElDia, repetir: Repetir, carga: UnaCarga, auto: UnAuto, autos: LosAutos, adaptador: Adaptador, registro: Registro, permisos: LosPermisos, altura: CorregirAltura, clima: Clima, cuenta: Cuenta, conflictos: Conflictos, diagnostico: Diagnostico, version: Actualizar };
+const ENCIMA = { viaje: UnViaje, dia: ElDia, repetir: Repetir, carga: UnaCarga, auto: UnAuto, autos: LosAutos, adaptador: Adaptador, registro: Registro, permisos: LosPermisos, notificaciones: LasNotificaciones, altura: CorregirAltura, clima: Clima, cuenta: Cuenta, conflictos: Conflictos, diagnostico: Diagnostico, version: Actualizar };
 /** Las que no muestran nada en vivo: no se vuelven a armar cuando llegan datos. */
 const QUIETAS = new Set(['viaje', 'dia', 'repetir']);
 

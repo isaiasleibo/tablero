@@ -22,7 +22,12 @@ class Ajustes(ctx: Context) {
     var obdEquipo get() = p.getString("obdEquipo", null); set(v) = p.edit { putString("obdEquipo", v) }
     var obdNombre get() = p.getString("obdNombre", null); set(v) = p.edit { putString("obdNombre", v) }
     var obdBle get() = b("obdBle", false); set(v) = pon("obdBle", v)
-    var avisarCarga get() = b("avisarCarga", true); set(v) = pon("avisarCarga", v)
+    /** Cómo avisan los viajes sin contestar y las cargas: un modo de [com.tablero.app.Canales]. Apagadas, la pregunta queda igual adentro de la app. */
+    var avisoViajes get() = p.getString("avisoViajes", null) ?: com.tablero.app.Canales.SILENCIO; set(v) = p.edit { putString("avisoViajes", v) }
+    /** `avisarCarga` es la llave que había hasta la 3.8.3. */
+    var avisoNafta get() = p.getString("avisoNafta", null) ?: if (b("avisarCarga", true)) com.tablero.app.Canales.SILENCIO else com.tablero.app.Canales.NO; set(v) = p.edit { putString("avisoNafta", v) }
+    /** Los carteles que aparecen un momento en la pantalla del auto. */
+    var cartelesAuto get() = b("cartelesAuto", true); set(v) = pon("cartelesAuto", v)
     /** La carga detectada que todavía no se confirmó. */
     var recarga get() = Cargado.de(p.getString("recarga", null)); set(v) = p.edit { putString("recarga", v?.texto()) }
     /** De qué auto era. */

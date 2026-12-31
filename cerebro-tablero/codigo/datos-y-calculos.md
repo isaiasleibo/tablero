@@ -1,6 +1,6 @@
 # Datos y cálculos
 
-- **Ninguna notificación salta ni suena** (3.8.3, molestaban): todos los canales son `IMPORTANCE_LOW`. Andando no se pregunta por notificación, sólo adentro de la app; al terminar hay una sola para todos los viajes sin contestar.
+- **Ninguna notificación salta** (3.8.3, molestaban), y suenan sólo si se elige en Ajustes, Notificaciones (3.9.0, `Canales`: silencio, sonido o apagada). Apagada, la pregunta queda adentro de la app. Andando no se pregunta por notificación, sólo adentro de la app; al terminar hay una sola para todos los viajes sin contestar.
 - `Nucleo` da un paso por segundo y es la única verdad: el celu, el auto y la notificación leen de ahí.
 - Cada dato tiene un orden de fuentes (`Clave.orden`): el auto, después el GPS, después los sensores del celu. El auto sólo avisa cuando algo cambia: eso no vence, se borra al desconectar.
 - **Odómetro**: la API dice metros, pero Android Auto pasa los km tal cual. Se aceptan las dos formas.

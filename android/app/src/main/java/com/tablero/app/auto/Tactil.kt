@@ -121,7 +121,7 @@ class VistaTactil(c: Context) : View(c) {
         val duda = Nucleo.preguntaAuto()
         if (duda != null && capa == Capa.NADA && duda.id != despues) poner(Capa.AUTO) else if (duda == null && capa == Capa.AUTO) poner(Capa.NADA)
         if (capa == Capa.AUTO || capaVieja == Capa.AUTO) { val va = capa == Capa.AUTO; dibujo.elegir(k, width, height, oscuro, dpi, "¿En qué auto vas?", "Lo pregunto una sola vez: después lo reconozco", autos().map { "auto${it.id}" to it.nombre } + ("despues" to "Después"), apretado, if (va) g * 1.6f else 1 - g, va) }
-        Nucleo.aviso?.let { (hora, x) -> val e = System.currentTimeMillis() - hora; if (e in 0..4500) { dibujo.aviso(k, width, dpi, oscuro, x, if (e < 4200) e / 300f else (4500 - e) / 300f); if (e < 300 || e > 4200) sigue = true else postInvalidateDelayed(4200 - e) } }
+        Nucleo.aviso?.takeIf { Nucleo.ajustes.cartelesAuto }?.let { (hora, x) -> val e = System.currentTimeMillis() - hora; if (e in 0..4500) { dibujo.aviso(k, width, dpi, oscuro, x, if (e < 4200) e / 300f else (4500 - e) / 300f); if (e < 300 || e > 4200) sigue = true else postInvalidateDelayed(4200 - e) } }
         if (sigue) postInvalidateOnAnimation()
     }
     // Leerlos en cada cuadro trabaría el dibujo.

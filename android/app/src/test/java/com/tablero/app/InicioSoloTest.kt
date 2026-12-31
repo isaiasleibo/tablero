@@ -118,6 +118,17 @@ class InicioSoloTest {
         n.confirmarViaje(otra, true); en { }; assertTrue(hay().isEmpty()); AvisoCarga.mostrar(n.ctx, Cargado(20.0, 80.0, 33.0, hora)); for (c in m.notificationChannels) assertTrue("${c.id} no puede saltar", c.importance <= android.app.NotificationManager.IMPORTANCE_LOW); m.cancelAll()
     }
 
+    @Test fun `cada aviso llega como se eligió, y apagado queda la pregunta en la app`() {
+        val m = n.ctx.getSystemService(android.app.NotificationManager::class.java); m.cancelAll()
+        fun hay() = m.activeNotifications.filter { it.id != 1 }
+        fun viajar() { gps = 45.0; pasan(120); gps = 5.0; pasan(ESPERA); assertNull(n.viaje) }
+        n.ajustes.avisoViajes = Canales.NO; viajar(); assertTrue(hay().isEmpty()); assertEquals("está en la app", 1, n.dudas.size)
+        n.ajustes.avisoViajes = Canales.SONIDO; viajar(); val c = m.getNotificationChannel(hay().single().notification.channelId); assertEquals("suena, sin saltar", android.app.NotificationManager.IMPORTANCE_DEFAULT, c.importance)
+        n.ajustes.avisoViajes = Canales.SILENCIO; viajar(); assertEquals(android.app.NotificationManager.IMPORTANCE_LOW, m.getNotificationChannel(hay().single().notification.channelId).importance); m.cancelAll()
+        n.ajustes.p.edit().putBoolean("avisarCarga", false).commit(); assertEquals("la llave de antes se respeta", Canales.NO, n.ajustes.avisoNafta); AvisoCarga.mostrar(n.ctx, Cargado(20.0, 80.0, 33.0, hora)); assertTrue(hay().isEmpty())
+        n.ajustes.avisoNafta = Canales.SILENCIO; AvisoCarga.mostrar(n.ctx, Cargado(20.0, 80.0, 33.0, hora)); assertEquals(1, hay().size); m.cancelAll()
+    }
+
     @Test fun `el aviso de espera se puede ocultar, y grabando se ve siempre`() {
         assertTrue(n.conServicio()); n.ajustes.avisoEspera = false; assertFalse(n.conServicio()); assertTrue("la alarma sigue", n.hacenFalta()); gps = 45.0; pasan(12); assertNotNull(n.viaje); assertTrue(n.conServicio())
         assertEquals(8 * 60_000L, ReglasViaje.sinAndar(false, true, 2)); assertEquals(60_000L, ReglasViaje.sinAndar(true, true, 1)); assertEquals(600_000L, ReglasViaje.sinAndar(true, false, 10))

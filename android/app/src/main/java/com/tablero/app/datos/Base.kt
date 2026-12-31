@@ -108,6 +108,8 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
     fun ultimoPunto(id: Long): Long? = readableDatabase.rawQuery("SELECT max(t) t FROM punto WHERE viaje=?", arrayOf("$id")).lista { it.l("t") }.firstOrNull()
     fun viajes(auto: Long?): List<Map<String, Any?>> =
         readableDatabase.rawQuery("SELECT * FROM viaje WHERE fin IS NOT NULL ${if (auto != null) "AND auto=$auto" else ""} ORDER BY inicio DESC", null).lista { it.mapa() }
+    /** Si un viaje en un vehículo terminó entre esas horas. */
+    fun terminoViaje(a: Long, b: Long) = readableDatabase.rawQuery("SELECT 1 FROM viaje WHERE modo IS NULL AND fin BETWEEN $a AND $b LIMIT 1", null).lista { 1 }.isNotEmpty()
     fun viaje(id: Long) = readableDatabase.rawQuery("SELECT * FROM viaje WHERE id=?", arrayOf("$id")).lista { it.mapa() }.firstOrNull()
 
     fun guardarPuntos(viaje: Long, ps: List<Punto>) = writableDatabase.run {

@@ -23,7 +23,7 @@ export function LosAjustes({ f }) {
   const a = usarAndar(), { aj, faltan } = a, [elige, pon] = useState('');
   return <>
     <Lista titulo="Auto"><Fila nombre={f.auto?.nombre ?? 'Agregar tu auto'} detalle={f.auto?.tanque != null ? describir(f.auto) : 'Falta la capacidad del tanque'} icono="auto" onClick={() => a.abrir('autos')} /></Lista>
-    <Lista titulo="Grabar solo" pie={`${aj.siempre ? 'La ubicación queda prendida para saber en qué momento salís' : 'Mientras espera, el GPS está apagado: se prende cuando el celu nota que saliste'}. En vehículo se guarda desde 500 m, y a pie o en bici, desde 300.`}>
+    <Lista titulo="Grabar solo" pie={`${aj.siempre ? 'La ubicación queda prendida para saber en qué momento salís' : 'Mientras espera, el GPS está apagado: se prende cuando el celu nota que saliste'}. En vehículo se guarda desde 500 m, y a pie o en bici, desde 300. Lo que caminás hasta el auto o al bajarte, desde 60.`}>
       <Fila nombre="Cómo darse cuenta de que salís" detalle={DETECTAR.find((x) => x[0] === aj.siempre)?.[1]} icono="lugar" onClick={() => pon('siempre')} />
       <FilaLlave nombre="Al conectar Android Auto" detalle="Sin abrir la app en ningún lado" icono="grabar" si={aj.iniciarAuto} onCambio={(x) => a.ajustar('iniciarAuto', x)} />
       <FilaLlave nombre="Al arrancar, con el OBD2" detalle={f.obd.equipo ? 'Se conecta solo al adaptador de ese auto' : 'Cuando elijas un adaptador'} icono="motor" si={aj.iniciarObd} onCambio={(x) => a.ajustar('iniciarObd', x)} />

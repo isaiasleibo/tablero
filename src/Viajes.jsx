@@ -46,7 +46,7 @@ export function Viajes({ f, activa }) {
   const va = cual == null ? enCurso(f) : null, ver = va && dias && dias[0]?.[0] !== 'Hoy' ? [['Hoy', []], ...dias] : dias;
   const alBajar = useMemo(() => (y) => pon((n) => Math.max(n, 12 + Math.ceil(y / 98))), []);
   return <Rollo barra alBajar={alBajar}>
-    {ver?.length === 0 && <div className="adentro"><Titulo t="Viajes" /><Vacio icono="viaje" t="Todavía no hay viajes">Se graban solos: en vehículo desde 500 m, y a pie o en bici desde 300.</Vacio></div>}
+    {ver?.length === 0 && <div className="adentro"><Titulo t="Viajes" /><Vacio icono="viaje" t="Todavía no hay viajes">Se graban solos: en vehículo desde 500 m, y a pie o en bici desde 300. Lo que caminás hasta el auto o al bajarte, desde 60.</Vacio></div>}
     {ver?.length > 0 && <div style={{ position: 'relative', paddingBottom: 'calc(var(--abajo) + var(--bajo-barra))' }}><CualAuto l={grupos} cual={cual} onCambio={elige} todos data-sobre="" /><Primero d={ver[0][0]} vs={ver[0][1]} va={va} f={f} activa={activa} hoy={!a.panel && cual == null && ver[0][0] === 'Hoy'} varios={varios} conAutos={grupos.length > 1} />{ver.slice(1, hasta).map(([d, vs]) => <UnDia key={d} d={d} vs={vs} varios={varios} />)}<div style={{ height: Math.max(0, ver.length - Math.max(1, hasta)) * 98 }} /></div>}
   </Rollo>;
 }

@@ -10,9 +10,17 @@ enum class Modo(val texto: String) {
 object ReglasViaje {
     const val MIN_KM = 0.5
     /** Se guarda con 500 m recorridos, dure lo que dure. */
-    fun seGuarda(km: Double, modo: Modo = Modo.VEHICULO) = km >= if (modo == Modo.VEHICULO) MIN_KM else MIN_PIE
+    fun seGuarda(km: Double, modo: Modo = Modo.VEHICULO, pegado: Boolean = false) = km >= if (modo == Modo.VEHICULO) MIN_KM else if (pegado) MIN_PEGADO else MIN_PIE
     /** A pie o en bici, desde 300 m: menos que eso es dar vueltas por el mismo lugar. */
     const val MIN_PIE = 0.3
+    /**
+     * Pegada a un viaje (se bajó y siguió a pie, o llegó caminando y se subió) alcanza con mucho menos: ya se sabe que está
+     * afuera. El 31/12/2026 bajaron a una playa a 80 m del auto y no quedó nada. En km (las puntas se recortan un poco), y cuánto alejarse en metros.
+     */
+    const val MIN_PEGADO = 0.05
+    const val SALIO_PEGADO = 60.0
+    /** Entre el viaje y la caminata, para que cuenten como pegados. */
+    const val PEGADO = 3 * 60_000L
     /** Alejarse esto de donde estaba es haber salido. Adentro de una casa no se llega. En metros. */
     const val SALIO = 150.0
     /** Con peor precisión que ésta, un punto a pie no sirve: adentro de un edificio dibujaría garabatos. En metros. */

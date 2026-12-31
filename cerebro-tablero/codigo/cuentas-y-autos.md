@@ -12,9 +12,11 @@
 
 - `viaje.modo`: vacío es en un vehículo; `PIE` y `BICI`. Se prenden y apagan en Ajustes, «Grabar solo» (`iniciarMov` e `iniciarPie`, las dos prendidas de fábrica).
 - **A pie**: Android avisa que camina (`Actividad`); al minuto se prende el GPS hasta 3 minutos, y se graba si se alejó 150 m, contando desde donde salió. Si no, se apaga y cada vez descansa más (de 3 a 12 minutos): por la casa no tiene que gastar. Necesita el permiso «Actividad física».
-- Termina a los 5 minutos sin moverse de un radio de 50 m. Se guarda desde 300 m. La distancia va de lugar en lugar y no por la velocidad, que tan despacio no sirve.
+- Termina a los 5 minutos sin moverse de un radio de 50 m. Se guarda desde 300 m (menos, si va pegada a un viaje: abajo). La distancia va de lugar en lugar y no por la velocidad, que tan despacio no sirve.
 - Cada parada larga corta el trayecto: en el día se ven uno atrás del otro, con la parada en el medio.
 - **De a pie al auto y al revés**: subirse cierra la caminata (Android Auto, motor, aviso de Android o 25 km/h); al cerrarse un viaje, lo que caminó después de bajarse es el comienzo de la caminata.
+- **Caminatas pegadas a un viaje** (4.3.0, `Caminata`): del auto a una playa a 80 m y la vuelta. Alcanza con alejarse 60 m a velocidad de caminar, porque ya se sabe que está afuera. No depende de que Android avise: el 31/12 el Redmi tardó 7 minutos en decirlo. Al bajarse, sale de los puntos de después del viaje; al subirse, de `camino` (la última media hora sin trayectos), y el viaje empieza donde estuvo quieto por última vez. Los saltos del wifi no cuentan: no traen velocidad.
+- **El final de un viaje sin Android Auto ni OBD2** es cuando frena, y no la última vez que pasó los 12 km/h: se perdían los metros de estacionar.
 - A pie no se busca el OBD2 ni se cuentan km del auto.
 
 ## La ubicación todo el tiempo (4.1.0)

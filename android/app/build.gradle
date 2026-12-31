@@ -8,8 +8,8 @@ android {
         applicationId "com.tablero.app"
         minSdkVersion 26
         targetSdkVersion 36
-        versionCode 87
-        versionName "4.2.0"
+        versionCode 88
+        versionName "4.3.0"
     }
     // La misma firma siempre (la de depuración de esta PC): así se actualiza encima sin borrar los viajes.
     signingConfigs { release { storeFile file("${System.getProperty('user.home')}/.android/debug.keystore"); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }

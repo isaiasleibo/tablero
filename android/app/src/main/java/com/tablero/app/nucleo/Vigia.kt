@@ -26,8 +26,8 @@ class Vigia : BroadcastReceiver() {
             }
         }
 
-        /** Grabando, cada minuto; esperando al auto, cada diez: alcanza y no gasta batería. */
-        fun programar(c: Context, ms: Long = if (Nucleo.viaje != null) 60_000L else 600_000L) {
+        /** Grabando, cada minuto; esperando, cada diez: alcanza y no gasta batería. */
+        fun programar(c: Context, ms: Long = Nucleo.proximaAlarma()) {
             val a = c.getSystemService(AlarmManager::class.java)
             val p = PendingIntent.getBroadcast(c, 7, Intent(c, Vigia::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val t = SystemClock.elapsedRealtime() + ms

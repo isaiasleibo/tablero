@@ -110,7 +110,6 @@
         </receiver>
 
         <receiver android:name=".AvisoCarga" android:exported="false" />
-        <receiver android:name=".AvisoViaje" android:exported="false" />
         <receiver android:name=".nucleo.Vigia" android:exported="false" />
         <receiver android:name=".nucleo.AvisoActividad" android:exported="false" />
         <!-- Lo manda el Bluetooth de Android, que es otro usuario del sistema: por eso va abierto. Ninguna app puede fingirlo. -->

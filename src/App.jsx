@@ -69,7 +69,7 @@ export function App() {
   return <Andar.Provider value={todo}>
     <Secciones f={f} parte={parte} viene={viene} atras={hay > 0} graba={!!v} alIr={(i) => { if (esNativo) Haptics.selectionChanged().catch(() => {}); a.ir(i); }} />
     {pila.map((x, i) => <Encima key={x.id} x={x} C={ENCIMA[x.que]} quieta={QUIETAS.has(x.que)} tapada={pila.slice(i + 1).filter((y) => !y.va)} f={f} />)}
-    {terminar && v && <Pregunta titulo="¿Terminar el viaje?" texto={v.km < 0.5 ? 'Todavía no llega a 500 m: si lo terminás ahora, no se guarda.' : `${num(v.km, 1)} km en ${reloj(f.hora - v.inicio)}.`} si="Terminar" alNo={() => ponTerminar(false)} alSi={() => a.hacer(async () => { if ((await tablero.detener()).guardado) { a.cambio(); avisar('Viaje guardado'); } })} />}
+    {terminar && v && <Pregunta titulo={v.modo === 'PIE' ? '¿Terminar la caminata?' : '¿Terminar el viaje?'} texto={v.km < (v.modo ? 0.3 : 0.5) ? `Todavía no llega a ${v.modo ? 300 : 500} m: si lo terminás ahora, no se guarda.` : `${num(v.km, 1)} km en ${reloj(f.hora - v.inicio)}.`} si="Terminar" alNo={() => ponTerminar(false)} alSi={() => a.hacer(async () => { if ((await tablero.detener()).guardado) { a.cambio(); avisar(v.modo === 'PIE' ? 'Caminata guardada' : 'Viaje guardado'); } })} />}
     <Aviso x={aviso} />
   </Andar.Provider>;
 }

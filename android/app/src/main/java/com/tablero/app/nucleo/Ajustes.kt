@@ -9,9 +9,13 @@ class Ajustes(ctx: Context) {
     private fun pon(k: String, v: Boolean) = p.edit { putBoolean(k, v) }
 
     var iniciarAuto get() = b("iniciarAuto", true); set(v) = pon("iniciarAuto", v)
-    /** También sin Android Auto: al andar el motor con el OBD2, y al moverse a velocidad de auto (ahí se pregunta). */
+    /** También sin Android Auto: al andar el motor con el OBD2, y al moverse en cualquier vehículo. */
     var iniciarObd get() = b("iniciarObd", true); set(v) = pon("iniciarObd", v)
     var iniciarMov get() = b("iniciarMov", true); set(v) = pon("iniciarMov", v)
+    /** Las caminatas, las corridas y la bici. */
+    var iniciarPie get() = b("iniciarPie", true); set(v) = pon("iniciarPie", v)
+    /** Qué estaba haciendo la persona, y desde cuándo: si Android cierra la app, al volver se sabe. */
+    var andando get() = p.getString("andando", null); set(v) = p.edit { putString("andando", v) }
     /** El aviso fijo «Esperando un viaje». Sin él, mientras espera, la app no tiene nada que la mantenga viva: la despiertan Android y la alarma. */
     var avisoEspera get() = b("avisoEspera", true); set(v) = pon("avisoEspera", v)
     /** Cuántos minutos esperar, después de desconectar Android Auto, antes de cerrar el viaje. */
@@ -22,9 +26,7 @@ class Ajustes(ctx: Context) {
     var obdEquipo get() = p.getString("obdEquipo", null); set(v) = p.edit { putString("obdEquipo", v) }
     var obdNombre get() = p.getString("obdNombre", null); set(v) = p.edit { putString("obdNombre", v) }
     var obdBle get() = b("obdBle", false); set(v) = pon("obdBle", v)
-    /** Cómo avisan los viajes sin contestar y las cargas: un modo de [com.tablero.app.Canales]. Apagadas, la pregunta queda igual adentro de la app. */
-    var avisoViajes get() = p.getString("avisoViajes", null) ?: com.tablero.app.Canales.SILENCIO; set(v) = p.edit { putString("avisoViajes", v) }
-    /** `avisarCarga` es la llave que había hasta la 3.8.3. */
+    /** Cómo avisa una carga: un modo de [com.tablero.app.Canales]. Apagada, la pregunta queda igual adentro de la app. `avisarCarga` es la llave que había hasta la 3.8.3. */
     var avisoNafta get() = p.getString("avisoNafta", null) ?: if (b("avisarCarga", true)) com.tablero.app.Canales.SILENCIO else com.tablero.app.Canales.NO; set(v) = p.edit { putString("avisoNafta", v) }
     /** Los carteles que aparecen un momento en la pantalla del auto. */
     var cartelesAuto get() = b("cartelesAuto", true); set(v) = pon("cartelesAuto", v)

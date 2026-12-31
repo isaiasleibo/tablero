@@ -36,7 +36,10 @@ object Nube {
     /** Los viajes que se pisan con otro de la cuenta, de a pares: falta que la persona elija. */
     @Volatile var conflictos: List<Pair<String, String>> = emptyList(); private set
 
-    fun iniciar(c: Context) { ctx = c.applicationContext; conflictos = leerPares(p.getString("conflictos", "")); ultima = p.getLong("ultima", 0) }
+    fun iniciar(c: Context) { ctx = c.applicationContext
+        // Hasta la 3.9.0, un viaje sin auto que llegaba de otro celu se salteaba: se baja todo una vez más. Lo que ya está no se toca.
+        if (hay && !p.getBoolean("sinAuto", false)) p.edit().putBoolean("sinAuto", true).remove("rev").apply()
+        conflictos = leerPares(p.getString("conflictos", "")); ultima = p.getLong("ultima", 0) }
     private fun leerPares(s: String?) = s.orEmpty().split(' ').mapNotNull { x -> x.split('-').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
 
     /* ---------- hablar con el servidor ---------- */
@@ -115,7 +118,7 @@ object Nube {
     private fun filas(s: String, vararg a: String) = base.readableDatabase.rawQuery(s, a).lista { it.mapa() }
 
     private val AUTO = listOf("nombre", "marca", "modelo", "anio", "combustible", "tanque", "cilindrada", "preferido")
-    private val VIAJE = listOf("inicio", "fin", "km", "segMov", "velMax", "litros", "litrosObd", "kmObd", "medido", "fuente", "precio", "altMin", "altMax", "subida", "bajada", "paradas", "origen", "huellas", "equipo")
+    private val VIAJE = listOf("inicio", "fin", "km", "segMov", "velMax", "litros", "litrosObd", "kmObd", "medido", "fuente", "precio", "altMin", "altMax", "subida", "bajada", "paradas", "origen", "modo", "huellas", "equipo")
     private val CARGA = listOf("t", "litros", "precio", "lleno", "odometro", "antes", "despues")
     private fun datos(m: Map<String, Any?>, l: List<String>) = JSONObject().apply { for (k in l) m[k]?.let { put(k, it) } }
 
@@ -124,8 +127,8 @@ object Nube {
         fun poner(t: String, m: Map<String, Any?>, d: JSONObject) { r.put(JSONObject().put("tipo", t).put("uid", m["uid"]).put("cambiado", m["cambiado"]).put("datos", d)) }
         for (m in filas("SELECT * FROM tacho LIMIT 200")) r.put(JSONObject().put("tipo", m["tipo"]).put("uid", m["uid"]).put("cambiado", m["cambiado"]).put("borrado", true))
         for (m in filas("SELECT * FROM auto WHERE sucio=1")) poner("auto", m, datos(m, AUTO).put("huellas", JSONArray(h[m["id"]].orEmpty())))
-        // Un viaje en marcha o con una pregunta pendiente todavía no es de nadie. Los de los emuladores, nunca.
-        for (m in filas("SELECT * FROM viaje WHERE sucio=1 AND fin IS NOT NULL AND ifnull(duda,0)=0 AND ifnull(simulado,0)=0 ORDER BY id LIMIT 200")) autos[m["auto"]]?.let { u -> poner("viaje", m, datos(m, VIAJE).put("auto", u).apply { if (!has("equipo")) put("equipo", miNombre()) }) }
+        // Los que están en marcha todavía no. Los de los emuladores, nunca. Sin auto van los de un vehículo no identificado y los que son a pie.
+        for (m in filas("SELECT * FROM viaje WHERE sucio=1 AND fin IS NOT NULL AND ifnull(simulado,0)=0 ORDER BY id LIMIT 200")) poner("viaje", m, datos(m, VIAJE).put("auto", autos[m["auto"]]).apply { if (!has("equipo")) put("equipo", miNombre()) })
         for (m in filas("SELECT * FROM carga WHERE sucio=1 LIMIT 200")) autos[m["auto"]]?.let { u -> poner("carga", m, datos(m, CARGA).put("auto", u)) }
         return r
     }
@@ -168,13 +171,13 @@ object Nube {
                 if (ya != null && (ya["cambiado"] as Long) >= cambiado) continue
                 val x = o.getJSONObject("datos"); val v = ContentValues().apply { put("uid", u); put("cambiado", cambiado); put("sucio", 0) }
                 for (k in when (t) { "auto" -> AUTO; "viaje" -> VIAJE; else -> CARGA }) when (val z = x.opt(k)) { null, JSONObject.NULL -> v.putNull(k); is Int -> v.put(k, z); is Long -> v.put(k, z); is Number -> v.put(k, z.toDouble()); else -> v.put(k, z.toString()) }
-                if (t == "auto") { if (v.getAsString("nombre") == null) v.put("nombre", "Mi auto") } else v.put("auto", auto(x.optString("auto")) ?: continue)
+                if (t == "auto") { if (v.getAsString("nombre") == null) v.put("nombre", "Mi auto") } else if (t == "viaje" && x.isNull("auto")) v.putNull("auto") else v.put("auto", auto(x.optString("auto")) ?: continue)
                 hubo = true
                 if (ya != null) { if (t == "viaje") base.pasarAndado(ya, v.getAsLong("auto")); d.update(t, v, "uid=?", arrayOf(u)) }
                 else {
-                    if (t == "viaje") { v.put("puntos", 2); v.put("registro", 0); v.put("duda", 0)
+                    if (t == "viaje") { v.put("puntos", 2); v.put("registro", 0)
                         // Sus km cuentan para el consumo entre cargas, igual que los de acá.
-                        d.insert("andado", null, ContentValues().apply { put("auto", v.getAsLong("auto")); put("t", v.getAsLong("fin")); put("km", v.getAsDouble("km") ?: 0.0); put("kmObd", v.getAsDouble("kmObd") ?: 0.0); put("litrosObd", v.getAsDouble("litrosObd") ?: 0.0); put("viaje", u) }) }
+                        if (v.getAsLong("auto") != null) d.insert("andado", null, ContentValues().apply { put("auto", v.getAsLong("auto")); put("t", v.getAsLong("fin")); put("km", v.getAsDouble("km") ?: 0.0); put("kmObd", v.getAsDouble("kmObd") ?: 0.0); put("litrosObd", v.getAsDouble("litrosObd") ?: 0.0); put("viaje", u) }) }
                     d.insertOrThrow(t, null, v)
                 }
                 if (t == "auto") x.optJSONArray("huellas")?.let { h -> val id = auto(u)!!; for (i in 0 until h.length()) h.getString(i).let { k ->
@@ -231,12 +234,15 @@ object Nube {
             if (z.size < TOPE) pedir("PUT", "/api/suelto/$inicio/$motivo", z); d.deleteRecursively()
         }
     }
-    /** Un viaje que espera la pregunta «¿era tu auto?», y que otro celu de la cuenta ya grabó: no hay nada que preguntar. Pasa cuando, andando, éste no tuvo señal o ubicación para enterarse. */
+    /**
+     * Dos celus que van juntos y no se pudieron avisar (sin señal, por ejemplo) graban el mismo trayecto dos veces. Si uno de
+     * los dos no sabe en qué auto iba, ése se descarta solo. Los dos celus eligen igual: miran lo mismo, y en el mismo orden.
+     */
     private fun repetidos() {
-        for (m in base.dudas()) {
-            val id = m["id"] as Long; val ini = m["inicio"] as Long; val fin = m["fin"] as Long; val mio by lazy { base.puntos(id) }
-            val o = base.viajes(null).firstOrNull { it["equipo"] != null && (it["inicio"] as Long) < fin && (it["fin"] as Long) > ini && Repetidos.esElMismo(mio, base.puntos(it["id"] as Long)) } ?: continue
-            Nucleo.repetido(id, o["equipo"] as String)
+        fun de(u: String) = filas("SELECT * FROM viaje WHERE uid=?", u).firstOrNull()
+        for ((a, b) in conflictos) {
+            val (va, queda) = listOf(de(a) ?: continue, de(b) ?: continue).sortedWith(compareBy({ it["auto"] != null }, { it["origen"] == Origen.AUTO.name || it["origen"] == Origen.OBD.name }, { (it["km"] as? Number)?.toDouble() ?: 0.0 }, { it["uid"] as String }))
+            if (va["auto"] == null && Repetidos.esElMismo(base.puntos(va["id"] as Long), base.puntos(queda["id"] as Long))) { android.util.Log.i("Nube", "Repetido: queda el de ${queda["equipo"] ?: "este celu"}"); resolver(queda["uid"] as String); com.tablero.app.celu.Puente.avisarCambio() }
         }
     }
     /** El servidor no acepta más: uno más grande se saltea, para que no trabe a los que siguen. */

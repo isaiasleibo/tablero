@@ -63,9 +63,7 @@ class PantallaTactil : CarActivity() {
 /** El mismo dibujo de siempre, con botones propios. Cada toque se ve en el cuadro siguiente. */
 @SuppressLint("ViewConstructor")
 class VistaTactil(c: Context) : View(c) {
-    private enum class Capa { NADA, MAS, TERMINAR, AUTO }
-    /** El viaje en que la persona dejó la pregunta para después: no se le insiste. */
-    private var despues = 0L
+    private enum class Capa { NADA, MAS, TERMINAR }
     private val dibujo = Dibujo(c.applicationContext).apply { conBarra = false }
     private var seccion = Seccion.TABLERO; private var apretado: String? = null
     // La capa de arriba, la que se está yendo, y desde cuándo.
@@ -115,19 +113,11 @@ class VistaTactil(c: Context) : View(c) {
             val v = Nucleo.viaje
             if (v == null) { if (capa == Capa.TERMINAR) poner(Capa.NADA) }
             else { val min = (System.currentTimeMillis() - v.inicio) / 60_000; val va = capa == Capa.TERMINAR
-                dibujo.cartel(k, width, height, oscuro, dpi, "¿Terminar el viaje?", if (!ReglasViaje.seGuarda(v.km)) "Todavía no llega a 500 m: si lo terminás ahora, no se guarda." else "Llevás ${dibujo.num(v.km, 1)} km en $min minutos.", "Terminar", "Seguir", apretado, if (va) g * 1.6f else 1 - g, va) }
+                dibujo.cartel(k, width, height, oscuro, dpi, "¿Terminar el viaje?", if (!ReglasViaje.seGuarda(v.km, v.modo)) "Todavía no llega a 500 m: si lo terminás ahora, no se guarda." else "Llevás ${dibujo.num(v.km, 1)} km en $min minutos.", "Terminar", "Seguir", apretado, if (va) g * 1.6f else 1 - g, va) }
         }
-        // «¿En qué auto vas?», si tiene varios y éste no se identificó. Contestada en otro lado, se va sola.
-        val duda = Nucleo.preguntaAuto()
-        if (duda != null && capa == Capa.NADA && duda.id != despues) poner(Capa.AUTO) else if (duda == null && capa == Capa.AUTO) poner(Capa.NADA)
-        if (capa == Capa.AUTO || capaVieja == Capa.AUTO) { val va = capa == Capa.AUTO; dibujo.elegir(k, width, height, oscuro, dpi, "¿En qué auto vas?", "Lo pregunto una sola vez: después lo reconozco", autos().map { "auto${it.id}" to it.nombre } + ("despues" to "Después"), apretado, if (va) g * 1.6f else 1 - g, va) }
         Nucleo.aviso?.takeIf { Nucleo.ajustes.cartelesAuto }?.let { (hora, x) -> val e = System.currentTimeMillis() - hora; if (e in 0..4500) { dibujo.aviso(k, width, dpi, oscuro, x, if (e < 4200) e / 300f else (4500 - e) / 300f); if (e < 300 || e > 4200) sigue = true else postInvalidateDelayed(4200 - e) } }
         if (sigue) postInvalidateOnAnimation()
     }
-    // Leerlos en cada cuadro trabaría el dibujo.
-    private var losAutos: List<com.tablero.app.datos.Auto> = emptyList(); private var tAutos = 0L
-    private fun autos(): List<com.tablero.app.datos.Auto> { val t = SystemClock.uptimeMillis(); if (losAutos.isEmpty() || t - tAutos > 5000) { losAutos = Nucleo.opciones().take(3); tAutos = t }; return losAutos }
-
     /** La sección con sus botones. Devuelve si todavía se está moviendo. */
     private fun laSeccion(k: Canvas, t: Long): Boolean {
         val f = ((t - desde) / 260f).coerceIn(0f, 1f); val viene = de; dibujo.entra = ((t - desde - 60) / 620f).coerceIn(0f, 1f).let { 1 - (1 - it) * (1 - it) * (1 - it) }
@@ -183,8 +173,7 @@ class VistaTactil(c: Context) : View(c) {
             "si" -> { poner(Capa.NADA); Nucleo.detener { postInvalidate() } }
             "rango" -> Nucleo.otroRango()
             "clima" -> com.tablero.app.nucleo.Clima.ya()
-            "despues" -> { despues = Nucleo.viaje?.id ?: 0; poner(Capa.NADA) }
-            else -> if (id.startsWith("auto")) { Nucleo.viaje?.let { v -> Nucleo.confirmarViaje(v.id, true, id.drop(4).toLong()) }; despues = Nucleo.viaje?.id ?: 0; poner(Capa.NADA) } else Seccion.entries.getOrNull(id.drop(1).toIntOrNull() ?: -1)?.let { pasar(it, 0) }
+            else -> Seccion.entries.getOrNull(id.drop(1).toIntOrNull() ?: -1)?.let { pasar(it, 0) }
         }
         invalidate()
     }
@@ -193,5 +182,5 @@ class VistaTactil(c: Context) : View(c) {
         if (s != seccion) { val deMas = capa == Capa.MAS; de = if (deMas) null else seccion; fila = if (deMas) dibujo.toques.firstOrNull { it.second == "s${s.ordinal}" }?.first else null; lado = if (s.ordinal > seccion.ordinal) 1 else -1; desde = SystemClock.uptimeMillis(); seccion = s; suelta = false; dibujo.pagina = parte.toFloat() }
         poner(Capa.NADA); invalidate()
     }
-    fun volver(): Boolean { if (capa != Capa.NADA) { if (capa == Capa.AUTO) despues = Nucleo.viaje?.id ?: 0; poner(Capa.NADA); invalidate(); return true }; if (seccion != Seccion.TABLERO) { tocar("s0"); return true }; return false }
+    fun volver(): Boolean { if (capa != Capa.NADA) { poner(Capa.NADA); invalidate(); return true }; if (seccion != Seccion.TABLERO) { tocar("s0"); return true }; return false }
 }

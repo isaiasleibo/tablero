@@ -15,7 +15,8 @@ import java.util.zip.*
  * con el viaje en marcha.
  */
 object Registro {
-    private const val CUANTOS = 40
+    /** Con las caminatas hay muchos más por día. */
+    private const val CUANTOS = 100
     private lateinit var raiz: File; private lateinit var ctx: Context
     /** Los de viajes que no quedaron guardados: esperan acá hasta subir. */
     private lateinit var sueltos: File

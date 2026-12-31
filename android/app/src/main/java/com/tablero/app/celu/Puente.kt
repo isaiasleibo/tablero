@@ -80,15 +80,13 @@ class Puente : Plugin() {
             "obd" to js("estado" to n.obd.estado.name, "texto" to n.obd.estado.texto, "detalle" to n.obd.detalle, "protocolo" to n.obd.protocolo, "soportados" to n.obd.soportados.size, "equipo" to if (n.emulador && n.hayObd) "Simulado" else n.ajustes.obdEquipo?.let { n.ajustes.obdNombre ?: "Adaptador" }),
             "instantaneo" to js(n.instantaneo), "promedio" to js(n.promedio), "precioLitro" to n.precioLitro,
             "viaje" to n.viaje?.let { v -> val t = v.traza
-                js("id" to v.id, "inicio" to v.inicio, "km" to v.km, "velMax" to v.velMax, "consumo" to js(n.consumoViaje(v)), "origen" to v.origen.name, "duda" to v.duda, "cierraEn" to n.faltaParaCerrar(), "puntos" to t.size,
+                js("id" to v.id, "inicio" to v.inicio, "km" to v.km, "velMax" to v.velMax, "consumo" to js(n.consumoViaje(v)), "origen" to v.origen.name, "modo" to v.modo.clave, "auto" to v.auto, "cierraEn" to n.faltaParaCerrar(), "puntos" to t.size,
                     "traza" to if (c.larga("viaje") == v.id && c.larga("puntos") == t.size.toLong()) null else lista(t.map { lista(it.toList()) })) },
             "desnivel" to if (ds.min == null) JSObject() else js("min" to ds.min, "max" to ds.max, "subida" to ds.subida, "bajada" to ds.bajada),
             "recarga" to n.ajustes.recarga?.let { js("litros" to it.litros, "antes" to it.antes, "despues" to it.despues, "hora" to it.hora, "lleno" to it.lleno, "auto" to n.ajustes.recargaAuto.takeIf { x -> x > 0 }) },
             "clima" to Clima.actual()?.let { t -> js("leido" to t.leido, "temp" to t.temp, "sensacion" to t.sensacion, "icono" to t.icono, "cielo" to t.cielo?.nombre, "viento" to t.viento, "rafagas" to t.rafagas, "humedad" to t.humedad, "fuente" to t.fuente, "lluvia" to t.lluviaDesde(System.currentTimeMillis())?.let { js("t" to it.t, "cielo" to it.cielo?.nombre) },
                 "horas" to lista(t.horas.map { js("t" to it.t, "temp" to it.temp, "lluvia" to it.lluvia, "icono" to it.icono) }), "dias" to lista(t.dias.map { js("t" to it.t, "max" to it.max, "min" to it.min, "lluvia" to it.lluvia, "icono" to it.cielo?.icono, "cielo" to it.cielo?.nombre) })) },
             "climaEs" to js("pidiendo" to Clima.pidiendo, "porque" to Clima.porQue(), "hora" to Clima.hora.takeIf { it > 0 }),
-            "dudas" to lista(n.dudas.map { js("id" to it["id"], "inicio" to it["inicio"], "fin" to it["fin"], "km" to it["km"], "duda" to it["duda"]) }),
-            "autos" to if (n.viaje?.duda ?: 0 > 0 || n.dudas.isNotEmpty()) lista(n.opciones().map { js("id" to it.id, "nombre" to it.nombre) }) else JSArray(),
             "nube" to js("hay" to Nube.hay, "mail" to Nube.mail, "ultima" to Nube.ultima, "error" to Nube.error, "ocupada" to Nube.ocupada, "conflictos" to Nube.conflictos.size, "cedido" to n.cedido),
             "version" to js("actual" to Version.actual(context), "callada" to Version.callada(context), "nueva" to Version.nueva(context)?.let { js("numero" to it.numero, "url" to it.url, "notas" to it.notas) }),
             "aviso" to n.aviso?.let { js("hora" to it.first, "texto" to it.second) })
@@ -99,7 +97,7 @@ class Puente : Plugin() {
 
     /* ---------- viajes ---------- */
 
-    private val CAMPOS = listOf("id", "inicio", "fin", "km", "segMov", "velMax", "litros", "precio", "medido", "fuente", "altMin", "altMax", "subida", "bajada", "simulado")
+    private val CAMPOS = listOf("id", "inicio", "fin", "km", "segMov", "velMax", "litros", "precio", "medido", "fuente", "altMin", "altMax", "subida", "bajada", "simulado", "modo")
     private fun viajeJs(m: Map<String, Any?>, autos: Map<Long, String> = n.base.autos().associate { it.id to it.nombre }) = js(CAMPOS.associateWith { if (it == "fin") m[it] ?: m["inicio"] else m[it] } + ("paradas" to lista(n.base.paradas(m).map { js("desde" to it.desde, "hasta" to it.hasta, "lat" to it.lat, "lon" to it.lon) })) + ("auto" to m["auto"]) + ("autoNombre" to autos[m["auto"]]))
     @PluginMethod fun empezar(c: PluginCall) { n.empezar { c.resolve() } }
     @PluginMethod fun detener(c: PluginCall) { n.detener { c.resolve(js("guardado" to it)) } }
@@ -125,8 +123,6 @@ class Puente : Plugin() {
     }
     /** Todo lo que se registró de un viaje, también si sigue en marcha. */
     @PluginMethod fun compartirRegistroViaje(c: PluginCall) = fondo(c) { compartir(Registro.comprimir(context, c.larga("id")!!, n.base), "application/zip") }
-    /** «¿Era tu auto?» */
-    @PluginMethod fun confirmarViaje(c: PluginCall) { n.confirmarViaje(c.larga("id")!!, c.getBoolean("si")!!, c.larga("auto")); n.h.post { c.resolve() } }
     /** Mientras se repite un viaje, la pantalla no se apaga. */
     @PluginMethod fun despierta(c: PluginCall) { val si = c.getBoolean("si", false)!!; activity.runOnUiThread { activity.window.run { if (si) addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }; c.resolve() }
 
@@ -136,8 +132,8 @@ class Puente : Plugin() {
         val h = n.base.huellas().entries.groupBy({ it.value }) { Huellas.tipo(it.key) }
         js("autos" to lista(n.opciones().sortedBy { it.id }.map { a -> js(a).put("reconoce", lista(Huellas.ORDEN.filter { it in h[a.id].orEmpty() }.map { Huellas.NOMBRES.getValue(it) }.distinct())) }))
     }
-    /** El viaje se había anotado en otro auto. */
-    @PluginMethod fun cambiarAuto(c: PluginCall) = fondo(c) { val a = c.larga("auto")!!; if (n.base.autos().none { it.id == a }) throw Aviso("Ese auto ya no está."); n.cambiarAuto(c.larga("id")!!, a) }
+    /** Cómo fue de verdad un viaje: en otro auto, en uno que no es suyo (sin `auto`), a pie o en bici. */
+    @PluginMethod fun cambiarViaje(c: PluginCall) = fondo(c) { val a = c.larga("auto"); if (a != null && n.base.autos().none { it.id == a }) throw Aviso("Ese auto ya no está."); n.cambiar(c.larga("id")!!, a, Modo.de(c.texto("modo"))); nucleo(c) { }; Despues }
     @PluginMethod fun preferirAuto(c: PluginCall) = fondo(c) { n.base.preferir(c.larga("id")); Nube.pronto() }
     /** Vender el auto y poner el adaptador en otro: que deje de reconocerlo. */
     @PluginMethod fun olvidarAuto(c: PluginCall) = fondo(c) { n.base.olvidarHuellas(c.larga("id")!!) }
@@ -208,7 +204,7 @@ class Puente : Plugin() {
 
     /* ---------- ajustes ---------- */
 
-    private fun ajustesJson() = n.ajustes.let { js("iniciarAuto" to it.iniciarAuto, "iniciarObd" to it.iniciarObd, "iniciarMov" to it.iniciarMov, "avisoEspera" to it.avisoEspera, "espera" to it.espera, "avisoViajes" to it.avisoViajes, "avisoNafta" to it.avisoNafta, "cartelesAuto" to it.cartelesAuto, "tema" to it.tema, "asistente" to it.asistente, "tactil" to it.tactil, "rango" to it.rango) }
+    private fun ajustesJson() = n.ajustes.let { js("iniciarAuto" to it.iniciarAuto, "iniciarObd" to it.iniciarObd, "iniciarMov" to it.iniciarMov, "iniciarPie" to it.iniciarPie, "avisoEspera" to it.avisoEspera, "espera" to it.espera, "avisoNafta" to it.avisoNafta, "cartelesAuto" to it.cartelesAuto, "tema" to it.tema, "asistente" to it.asistente, "tactil" to it.tactil, "rango" to it.rango) }
     @PluginMethod fun ajustes(c: PluginCall) = c.resolve(ajustesJson())
     @PluginMethod fun actualizarClima(c: PluginCall) = c.probar { Clima.ya() }
     @PluginMethod fun buscarVersion(c: PluginCall) = fondo(c) { try { Version.ya(context) } catch (e: Exception) { throw Aviso("No se pudo preguntar. Fijate si hay internet.") }; js("hay" to (Version.nueva(context) != null)) }
@@ -217,9 +213,8 @@ class Puente : Plugin() {
     @PluginMethod fun ponerAjuste(c: PluginCall) = c.probar {
         val a = n.ajustes; fun si() = c.getBoolean("valor")!!
         when (c.getString("cual")) {
-            "iniciarAuto" -> a.iniciarAuto = si(); "iniciarObd" -> a.iniciarObd = si(); "iniciarMov" -> a.iniciarMov = si(); "avisoEspera" -> a.avisoEspera = si(); "cartelesAuto" -> a.cartelesAuto = si(); "asistente" -> a.asistente = si(); "tactil" -> com.tablero.app.auto.ServicioTactil.prender(context, si())
+            "iniciarAuto" -> a.iniciarAuto = si(); "iniciarObd" -> a.iniciarObd = si(); "iniciarMov" -> a.iniciarMov = si(); "iniciarPie" -> a.iniciarPie = si(); "avisoEspera" -> a.avisoEspera = si(); "cartelesAuto" -> a.cartelesAuto = si(); "asistente" -> a.asistente = si(); "tactil" -> com.tablero.app.auto.ServicioTactil.prender(context, si())
             // Al apagarla, se va también la que esté a la vista.
-            "avisoViajes" -> { a.avisoViajes = modo(c); if (a.avisoViajes == com.tablero.app.Canales.NO) com.tablero.app.AvisoViaje.mostrar(context, emptyList()) }
             "avisoNafta" -> { a.avisoNafta = modo(c); if (a.avisoNafta == com.tablero.app.Canales.NO) com.tablero.app.AvisoCarga.sacar(context) }
             "espera" -> a.espera = c.getInt("valor")!!.coerceIn(1, 60); "rango" -> a.rango = c.getInt("valor")!!.takeIf { it in Nucleo.RANGOS } ?: 300; "tema" -> a.tema = c.getString("valor")!!
             else -> throw Aviso("Ajuste desconocido")

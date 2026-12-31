@@ -20,7 +20,7 @@ import com.google.android.gms.location.*
  * entre uno y tres minutos. Sin el permiso, o sin los servicios de Google, queda el sensor de movimiento de [Olfato].
  */
 object Actividad {
-    enum class Que(val nombre: String) { VEHICULO("En un vehículo"), A_PIE("A pie"), QUIETO("Quieto") }
+    enum class Que(val nombre: String) { VEHICULO("En un vehículo"), A_PIE("A pie"), BICI("En bici"), QUIETO("Quieto") }
     /** Android ya está avisando: no hace falta el sensor de movimiento, que salta con cada caminata. */
     @Volatile var activa = false; private set
     private var pedida = 0L; private var quiere = false
@@ -30,7 +30,7 @@ object Actividad {
 
     // Tiene que poder cambiarse: Google le escribe adentro qué pasó.
     private fun aviso(c: Context) = PendingIntent.getBroadcast(c, 9, Intent(c, AvisoActividad::class.java), PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-    private val CAMBIOS = listOf(DetectedActivity.IN_VEHICLE to true, DetectedActivity.IN_VEHICLE to false, DetectedActivity.WALKING to true, DetectedActivity.STILL to true)
+    private val CAMBIOS = listOf(DetectedActivity.IN_VEHICLE to true, DetectedActivity.IN_VEHICLE to false, DetectedActivity.WALKING to true, DetectedActivity.RUNNING to true, DetectedActivity.ON_BICYCLE to true, DetectedActivity.STILL to true)
         .map { (q, entra) -> ActivityTransition.Builder().setActivityType(q).setActivityTransition(if (entra) ActivityTransition.ACTIVITY_TRANSITION_ENTER else ActivityTransition.ACTIVITY_TRANSITION_EXIT).build() }
 
     /** Lo llama [Nucleo.acomodar] a cada rato. Se vuelve a pedir una vez por día: al reiniciar el celu, o al actualizarse Google, se pierde. */
@@ -57,7 +57,7 @@ class AvisoActividad : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val r = ActivityTransitionResult.extractResult(i) ?: return; Nucleo.iniciar(c)
         for (e in r.transitionEvents) {
-            val q = when (e.activityType) { DetectedActivity.IN_VEHICLE -> Actividad.Que.VEHICULO; DetectedActivity.WALKING -> Actividad.Que.A_PIE; DetectedActivity.STILL -> Actividad.Que.QUIETO; else -> continue }
+            val q = when (e.activityType) { DetectedActivity.IN_VEHICLE -> Actividad.Que.VEHICULO; DetectedActivity.WALKING, DetectedActivity.RUNNING -> Actividad.Que.A_PIE; DetectedActivity.ON_BICYCLE -> Actividad.Que.BICI; DetectedActivity.STILL -> Actividad.Que.QUIETO; else -> continue }
             val entra = e.transitionType == ActivityTransition.ACTIVITY_TRANSITION_ENTER; val hace = ((SystemClock.elapsedRealtimeNanos() - e.elapsedRealTimeNanos) / 1_000_000).coerceAtLeast(0)
             Actividad.anotar(c, "${q.nombre}${if (entra) "" else ", terminó"}, hace ${hace / 1000} s"); Nucleo.actividad(q, entra, hace)
         }

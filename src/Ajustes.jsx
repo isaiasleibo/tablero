@@ -11,7 +11,7 @@ export const DETALLES = {
   avisos: ['Ver el viaje que se graba', 'Notificaciones', 'Mientras se graba un viaje queda un aviso con la distancia y el tiempo.', 'campana'],
   ubicacion: ['Recorrido, altura y velocidad', 'Ubicación', 'Para el recorrido, la altura y la velocidad cuando el auto no las comparte. Elegí «Mientras se usa la app» y la ubicación precisa.', 'lugar'],
   siempre: ['Grabar con la pantalla bloqueada', 'Ubicación, todo el tiempo', 'Para que siga grabando con la pantalla bloqueada o con otra app abierta. En la pantalla que se abre, elegí «Permitir todo el tiempo».', 'lugar'],
-  actividad: ['Darse cuenta de que vas en auto', 'Actividad física', 'Android avisa cuando vas en un vehículo, sin usar la ubicación. Recién ahí se prende el GPS y se graba. Android lo llama «Actividad física», pero no se cuentan pasos ni nada de eso.', 'viaje'],
+  actividad: ['Darse cuenta de que saliste', 'Actividad física', 'Android avisa cuando caminás, vas en bici o en un vehículo, sin usar la ubicación. Recién ahí se prende el GPS y se graba.', 'viaje'],
   bluetooth: ['Conectarse al OBD2', 'Bluetooth', 'Para conectarse a un adaptador OBD2, si tenés. La app sólo lee: nunca escribe nada en el auto.', 'bluetooth'],
   auto: ['Combustible, velocidad y kilometraje', 'Datos del auto', 'El combustible, la velocidad y el kilometraje que el auto comparte por Android Auto.', 'auto'],
   bateria: ['Que Android no la cierre', 'Batería sin restricciones', 'Si no, Android puede cerrar la app en medio de un viaje. En la pantalla o el cartel que se abre, elegí «Sin restricciones» o «Permitir».', 'pila'],
@@ -21,10 +21,12 @@ export function LosAjustes({ f }) {
   const a = usarAndar(), { aj, faltan } = a, [elige, pon] = useState('');
   return <>
     <Lista titulo="Auto"><Fila nombre={f.auto?.nombre ?? 'Agregar tu auto'} detalle={f.auto?.tanque != null ? describir(f.auto) : 'Falta la capacidad del tanque'} icono="auto" onClick={() => a.abrir('autos')} /></Lista>
-    <Lista titulo="Grabar solo" pie="Mientras espera, el GPS está apagado: se prende cuando el celu nota que vas en un vehículo. Un viaje de menos de 500 m no se guarda.">
+    <Lista titulo="Grabar solo" pie="Mientras espera, el GPS está apagado: se prende cuando el celu nota que saliste. En vehículo se guarda desde 500 m, y a pie o en bici, desde 300.">
       <FilaLlave nombre="Al conectar Android Auto" detalle="Sin abrir la app en ningún lado" icono="grabar" si={aj.iniciarAuto} onCambio={(x) => a.ajustar('iniciarAuto', x)} />
       <FilaLlave nombre="Al arrancar, con el OBD2" detalle={f.obd.equipo ? 'Se conecta solo al adaptador' : 'Cuando elijas un adaptador'} icono="motor" si={aj.iniciarObd} onCambio={(x) => a.ajustar('iniciarObd', x)} />
-      <FilaLlave nombre="Al moverme en auto" detalle="Te pregunta si es el tuyo. Podés contestar después" icono="viaje" si={aj.iniciarMov} onCambio={(x) => a.ajustar('iniciarMov', x)} />
+      <FilaLlave nombre="En cualquier vehículo" detalle="Si no se sabe cuál es, queda como no identificado" icono="viaje" si={aj.iniciarMov} onCambio={(x) => a.ajustar('iniciarMov', x)} />
+      <FilaLlave nombre="Caminatas y bici" detalle="Con el recorrido y las paradas" icono="pie" si={aj.iniciarPie} onCambio={(x) => a.ajustar('iniciarPie', x)} />
+      {aj.iniciarPie && faltan.some((x) => x.id === 'actividad') && <Fila nombre="Falta «Actividad física»" detalle="Sin ese permiso no se detectan las caminatas. Tocá para darlo" icono="aviso" tono="var(--naranja)" onClick={() => a.pedir('actividad')} />}
       <Fila nombre="Terminar al apagar el auto" detalle={`${ESPERAS.find((x) => x[0] === aj.espera)?.[1] ?? `A los ${aj.espera} min`}. Si lo volvés a prender antes, sigue el mismo viaje`} icono="detener" onClick={() => pon('espera')} />
     </Lista>
     <Lista titulo="Cargas de nafta"><Fila nombre="Widget para anotar cargas" detalle="En la pantalla de inicio del celu" icono="widget" onClick={() => a.hacer(() => tablero.ponerWidget())} /></Lista>
@@ -59,7 +61,7 @@ export function FormAuto({ auto: x, f, boton = 'Guardar', alGuardar }) {
 }
 export function LosAutos({ f }) {
   const a = usarAndar(), l = usarPedido(async () => (await tablero.autos()).autos, [a.cambios, f.auto?.id], []) ?? [];
-  return <Pagina titulo="Autos">{l.length > 0 && <Lista pie={l.length > 1 ? 'Cada viaje se anota en el auto que corresponde: se reconocen solos, y si hay dudas te pregunto. El preferido aparece primero.' : null}>{l.map((x) => <Fila key={x.id} nombre={x.nombre} detalle={describir(x)} icono="auto" valor={x.id === f.auto?.id ? 'En uso' : x.preferido ? 'Preferido' : null} colorValor="var(--turquesa)" onClick={() => a.abrir('auto', { auto: x })} />)}</Lista>}<Boton tipo="suave" icono="mas" onClick={() => a.abrir('auto', {})}>Agregar otro auto</Boton></Pagina>;
+  return <Pagina titulo="Autos">{l.length > 0 && <Lista pie={l.length > 1 ? 'Cada viaje se anota solo en el auto que corresponde. Si no se puede saber cuál es, queda como vehículo no identificado.' : null}>{l.map((x) => <Fila key={x.id} nombre={x.nombre} detalle={describir(x)} icono="auto" valor={x.id === f.auto?.id ? 'En uso' : null} colorValor="var(--turquesa)" onClick={() => a.abrir('auto', { auto: x })} />)}</Lista>}<Boton tipo="suave" icono="mas" onClick={() => a.abrir('auto', {})}>Agregar otro auto</Boton></Pagina>;
 }
 export function UnAuto({ auto: x, f }) {
   const a = usarAndar(), [borrar, pon] = useState(false);
@@ -67,12 +69,11 @@ export function UnAuto({ auto: x, f }) {
     {borrar && <Pregunta titulo={`¿Borrar ${x.nombre}?`} texto="También se borran sus viajes y sus cargas." si="Borrar" alNo={() => pon(false)} alSi={() => a.hacer(async () => { await tablero.borrarAuto({ id: x.id }); a.cambio(); a.volver(); })} />}</>;
 }
 
-/** Por qué se lo reconoce, y si es el preferido. Con un solo auto no hace falta. */
+/** Por qué se lo reconoce. */
 function SuReconocer({ id }) {
-  const a = usarAndar(), l = usarPedido(async () => (await tablero.autos()).autos, [a.cambios], []) ?? [], x = l.find((y) => y.id === id); if (!x || l.length < 2) return null;
-  return <Lista pie={x.reconoce?.length ? null : 'La primera vez que vayas en este auto te pregunto cuál es, y después lo reconozco.'}>
-    <FilaLlave nombre="Auto preferido" detalle="El primero cuando te pregunto" icono="auto" si={!!x.preferido} onCambio={(si) => a.hacer(async () => { await tablero.preferirAuto({ id: si ? id : null }); a.cambio(); })} />
-    {x.reconoce?.length > 0 && <Fila nombre="Se reconoce solo" detalle={`Por ${x.reconoce.join(' y ')}`} icono="tilde" valor="Olvidar" onClick={() => a.hacer(async () => { await tablero.olvidarAuto({ id }); a.cambio(); a.avisar('La próxima vez te pregunto'); })} flecha={false} />}
+  const a = usarAndar(), l = usarPedido(async () => (await tablero.autos()).autos, [a.cambios], []) ?? [], x = l.find((y) => y.id === id); if (!x) return null;
+  return <Lista pie={x.reconoce?.length ? null : 'Todavía no se reconoce solo. Se aprende al usarlo con Android Auto o el OBD2, o si abrís un viaje no identificado y elegís este auto.'}>
+    {x.reconoce?.length > 0 && <Fila nombre="Se reconoce solo" detalle={`Por ${x.reconoce.join(' y ')}`} icono="tilde" valor="Olvidar" onClick={() => a.hacer(async () => { await tablero.olvidarAuto({ id }); a.cambio(); a.avisar('Listo: ya no se reconoce solo'); })} flecha={false} />}
   </Lista>;
 }
 
@@ -80,13 +81,13 @@ const MODOS = [['silencio', 'En silencio'], ['sonido', 'Con sonido'], ['no', 'Ap
 /** Qué avisa y cómo. Lo que se apaga acá se sigue viendo adentro de la app. */
 export function LasNotificaciones() {
   const a = usarAndar(), { aj } = a, [elige, pon] = useState(''), falta = (id) => a.permisos.some((p) => p.id === id && !p.si);
-  const modo = (k) => MODOS.find((x) => x[0] === aj[k])?.[1], elegibles = { avisoViajes: ['Viajes sin contestar', 'Al terminar, si no se sabe si fue en tu auto. Hay una sola para todos.'], avisoNafta: ['Carga de nafta', 'Cuando sube el nivel del tanque, para anotar cuánto pagaste.'] };
+  const modo = (k) => MODOS.find((x) => x[0] === aj[k])?.[1], elegibles = { avisoNafta: ['Carga de nafta', 'Cuando sube el nivel del tanque, para anotar cuánto pagaste.'] };
   return <Pagina titulo="Notificaciones">
     {falta('avisos') && <Lista><Fila nombre="Android no las deja mostrar" detalle="Tocá para permitirlas" icono="aviso" tono="var(--naranja)" onClick={() => a.pedir('avisos')} /></Lista>}
-    <Lista titulo="Preguntas" pie="Ninguna salta en la pantalla. Si las apagás, las preguntas te esperan adentro de la app.">{Object.entries(elegibles).map(([k, [n, d]]) => <Fila key={k} nombre={n} detalle={d} icono={k === 'avisoNafta' ? 'consumo' : 'auto'} valor={modo(k)} onClick={() => pon(k)} />)}</Lista>
+    <Lista titulo="Preguntas" pie="No salta en la pantalla. Si la apagás, te espera adentro de la app.">{Object.entries(elegibles).map(([k, [n, d]]) => <Fila key={k} nombre={n} detalle={d} icono={k === 'avisoNafta' ? 'consumo' : 'auto'} valor={modo(k)} onClick={() => pon(k)} />)}</Lista>
     <Lista titulo="Mientras funciona" pie="Grabando, Android obliga a mostrarla: sin ella corta la ubicación y al viaje le faltarían partes. No suena, y se va al terminar.">
-      <Fila nombre="Grabando un viaje" detalle="La distancia y el tiempo" icono="grabar" valor="Siempre" />
-      <FilaLlave nombre="Esperando un viaje" detalle="Si la ocultás, en algunos celus (Xiaomi, Redmi, POCO) puede empezar tarde o no detectar un viaje" icono="campana" si={aj.avisoEspera} onCambio={(x) => a.ajustar('avisoEspera', x)} />
+      <Fila nombre="Grabando un trayecto" detalle="La distancia y el tiempo" icono="grabar" valor="Siempre" />
+      <FilaLlave nombre="Esperando que salgas" detalle="Si la ocultás, en algunos celus (Xiaomi, Redmi, POCO) puede empezar tarde o no detectar un viaje" icono="campana" si={aj.avisoEspera} onCambio={(x) => a.ajustar('avisoEspera', x)} />
       {!aj.avisoEspera && falta('actividad') && <Fila nombre="Falta «Actividad física»" detalle="Sin ese permiso y con la espera oculta, se pueden perder viajes. Tocá para darlo" icono="aviso" tono="var(--naranja)" onClick={() => a.pedir('actividad')} />}
     </Lista>
     <Lista titulo="En la pantalla del auto"><FilaLlave nombre="Carteles" detalle="Aparecen un momento. Por ejemplo, si se corta el OBD2" icono="auto" si={aj.cartelesAuto} onCambio={(x) => a.ajustar('cartelesAuto', x)} /></Lista>

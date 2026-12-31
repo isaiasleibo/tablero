@@ -33,18 +33,18 @@ class InicioSoloTest {
     @Before fun preparar() {
         val c = ApplicationProvider.getApplicationContext<android.app.Application>(); n.iniciar(c); Thread.sleep(400); en { }; n.h.removeCallbacksAndMessages(null); n.pared = { hora }
         en { n.ajustes.p.edit().clear().putBoolean("asistente", true).putString("obdEquipo", "wifi").commit(); if (n.viaje != null) poner("viaje", null); n.base.writableDatabase.execSQL("DELETE FROM viaje")
-            for ((k, v) in listOf("hueleObd" to 0L, "hueleGps" to 0L, "tOlio" to 0L, "andKm" to 0.0, "tMotor" to 0L, "tFrenado" to 0L, "callado" to 0L, "motor" to false, "paradoAMano" to false, "terminoSolo" to false, "dudas" to emptyList<Any>())) poner(k, v); (leer("vistas") as MutableSet<*>).clear(); n.base.writableDatabase.execSQL("DELETE FROM auto"); n.base.writableDatabase.execSQL("DELETE FROM huella")
+            for ((k, v) in listOf("hueleObd" to 0L, "hueleGps" to 0L, "tOlio" to 0L, "andKm" to 0.0, "tMotor" to 0L, "tFrenado" to 0L, "tFrenadoPie" to 0L, "huelePie" to 0L, "tOlioPie" to 0L, "tVista" to 0L, "descanso" to Nucleo.DESCANSO, "andando" to null, "tPie" to 0L, "enVehiculo" to false, "motor" to false, "paradoAMano" to false, "terminoSolo" to false)) poner(k, v); (leer("vistas") as MutableSet<*>).clear(); n.base.writableDatabase.execSQL("DELETE FROM auto"); n.base.writableDatabase.execSQL("DELETE FROM huella")
             n.elegirAuto(n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage"); put("tanque", 55.0) })) }
-        gps = 0.0; rpm = null; marcha = 0.0
+        gps = 0.0; rpm = null; marcha = 0.0; for (f in Fuente.entries) n.datos.borrar(f)
     }
     @After fun apagar() = en { Registro.cerrar(); n.obd.parar(); poner("viaje", null); n.pared = System::currentTimeMillis; n.h.removeCallbacksAndMessages(null) }
 
     @Test fun `con el OBD2 empieza al arrancar, sigue tras cargar nafta y termina al apagar`() {
         pasan(30); assertNull(n.viaje); rpm = 175.0; pasan(20); assertNull("en contacto, sin arrancar", n.viaje)
-        rpm = 850.0; pasan(3); val v = n.viaje!!; assertEquals(Origen.OBD, v.origen); assertEquals(0, v.duda)
+        rpm = 850.0; pasan(3); val v = n.viaje!!; assertEquals(Origen.OBD, v.origen); assertEquals(n.auto!!.id, v.auto)
         gps = 50.0; pasan(120); gps = 0.0; rpm = null; pasan(20); assertNotNull("apagado: cuenta los minutos", v.corte); pasan(100); assertSame(v, n.viaje)
         marcha = 0.0; rpm = 850.0; pasan(3); assertNull("volvió a arrancar", v.corte); assertSame(v, n.viaje); gps = 60.0; pasan(60); assertTrue(v.km > 2)
-        gps = 0.0; rpm = null; pasan(330); assertNull(n.viaje); val g = n.base.viajes(null).single(); assertEquals("OBD", g["origen"]); assertEquals(0L, g["duda"])
+        gps = 0.0; rpm = null; pasan(330); assertNull(n.viaje); val g = n.base.viajes(null).single(); assertEquals("OBD", g["origen"]); assertEquals(n.auto!!.id, g["auto"])
     }
 
     @Test fun `si se corta el OBD2 andando, el viaje no se corta`() {
@@ -56,20 +56,53 @@ class InicioSoloTest {
         pasan(60); assertNull(n.viaje); rpm = null; pasan(20); pasan(600); marcha = 0.0; rpm = 900.0; pasan(3); assertNotNull(n.viaje)
     }
 
-    @Test fun `andando a velocidad de auto pregunta, y termina al dejar de andar`() {
+    @Test fun `en un vehículo que no se conoce graba igual, sin preguntar ni avisar`() {
+        val m = n.ctx.getSystemService(android.app.NotificationManager::class.java); m.cancelAll()
         gps = 5.0; pasan(60); assertNull("caminando", n.viaje); gps = 40.0; pasan(4); gps = 3.0; pasan(10); assertNull("un pico del GPS", n.viaje)
-        gps = 45.0; pasan(12); val v = n.viaje!!; assertEquals(Origen.MOVIMIENTO, v.origen); assertEquals(1, v.duda); pasan(300); gps = 0.0; pasan(240); assertSame("un embotellamiento", v, n.viaje); gps = 45.0; pasan(60); val km = v.km
-        gps = 5.0; pasan(ESPERA); assertNull("se bajó y camina", n.viaje); assertEquals("sin contestar no figura entre los viajes", 0, n.base.viajes(null).size)
-        val d = n.dudas.single(); assertEquals("lo que caminó no cuenta", km, d["km"] as Double, 0.1); val a = n.auto!!.id; assertEquals(0.0, n.base.andado(a, 0, Long.MAX_VALUE), 0.01)
-        n.confirmarViaje(d["id"] as Long, true); en { }; assertEquals(1, n.base.viajes(null).size); assertTrue(n.dudas.isEmpty()); assertEquals(km, n.base.andado(a, 0, Long.MAX_VALUE), 0.1)
+        gps = 45.0; pasan(12); val v = n.viaje!!; assertEquals(Origen.MOVIMIENTO, v.origen); assertNull("no supone que es el suyo", v.auto); pasan(300); gps = 0.0; pasan(240); assertSame("un embotellamiento", v, n.viaje); gps = 45.0; pasan(60); val km = v.km
+        assertNull("no inventa un consumo", n.consumoViaje(v)); gps = 5.0; pasan(ESPERA); assertNull("se bajó y camina", n.viaje); assertTrue(m.activeNotifications.none { it.id != 1 })
+        val g = n.base.viajes(null).single(); assertEquals("lo que caminó no cuenta", km, g["km"] as Double, 0.1); assertNull(g["auto"]); assertNull(g["litros"]); assertNull(g["modo"]); val a = n.auto!!.id; assertEquals(0.0, n.base.andado(a, 0, Long.MAX_VALUE), 0.01)
+        n.cambiar(g["id"] as Long, a, Modo.VEHICULO); en { }; assertEquals(1, n.base.viajes(a).size); assertEquals(km, n.base.andado(a, 0, Long.MAX_VALUE), 0.1)
+        n.cambiar(g["id"] as Long, null, Modo.PIE); en { }; assertEquals("PIE", n.base.viajes(null).single()["modo"]); assertEquals(0.0, n.base.andado(a, 0, Long.MAX_VALUE), 0.01)
     }
     private val ESPERA = (ReglasViaje.SIN_ANDAR / 1000).toInt() + 5
 
-    @Test fun `si dice que no, se borra y no insiste`() {
-        gps = 45.0; pasan(12); val v = n.viaje!!; n.confirmarViaje(v.id, false); en { }; assertNull(n.viaje); assertNull(n.base.viaje(v.id)); pasan(600); assertNull("sigue en el colectivo", n.viaje); assertTrue(n.dudas.isEmpty())
+    @Test fun `si aparece el OBD2 en un viaje sin identificar, era el auto`() { gps = 45.0; pasan(12); assertNull(n.viaje!!.auto); rpm = 1500.0; pasan(3); assertEquals(n.auto!!.id, n.viaje!!.auto); assertEquals(n.auto!!.id, n.base.viaje(n.viaje!!.id)!!["auto"]); pasan(100); val km = n.viaje!!.km; llegar(); assertEquals(km, n.base.andado(n.auto!!.id, 0, Long.MAX_VALUE), 0.05) }
+
+    /** Camina a 5 km/h con buen GPS. */
+    private fun camina(s: Int, v: Double = 5.0) { gps = v; repeat(s) { en { n.datos.poner(Clave.PRECISION, 8.0, Fuente.GPS, 5000) }; pasan(1) } }
+
+    @Test fun `una caminata se graba sola, desde donde salió y hasta donde llegó`() {
+        avisa(true); try {
+            hace(Actividad.Que.A_PIE); camina(50); assertEquals("un minuto caminando", 0L, leer("huelePie")); camina(20); assertTrue(leer("huelePie") as Long > 0); assertTrue(n.conServicio()); assertNull(n.viaje)
+            camina(120); val v = n.viaje!!; assertEquals(Modo.PIE, v.modo); assertNull(v.auto); assertTrue("cuenta desde que salió: ${v.km}", v.km > 0.12); assertEquals("Grabando la caminata", n.textoNotificacion().first)
+            camina(600); val km = v.km; assertEquals(720 * 5.0 / 3600, km, 0.12); hace(Actividad.Que.QUIETO); camina(240, 0.0); assertSame("una parada corta", v, n.viaje); camina(200); assertTrue(v.km > km + 0.2); val total = v.km; camina(310, 0.0); assertNull(n.viaje)
+            val g = n.base.viajes(null).single(); assertEquals("PIE", g["modo"]); assertNull(g["auto"]); assertNull(g["litros"]); assertEquals("termina donde llegó, sin los minutos quietos", 310_000.0, (hora - (g["fin"] as Long)).toDouble(), 15_000.0); assertEquals(total, g["km"] as Double, 0.03); assertEquals(0.0, n.base.andado(n.auto!!.id, 0, Long.MAX_VALUE), 0.001)
+        } finally { avisa(false); hace(Actividad.Que.QUIETO) }
     }
 
-    @Test fun `si aparece el OBD2 en un viaje con duda, era el auto`() { gps = 45.0; pasan(12); assertEquals(1, n.viaje!!.duda); rpm = 1500.0; pasan(3); assertEquals(0, n.viaje!!.duda); assertEquals(0L, n.base.viaje(n.viaje!!.id)!!["duda"]) }
+    @Test fun `por la casa no graba, y cada vez mira menos`() {
+        avisa(true); try {
+            hace(Actividad.Que.A_PIE); pasan(62); assertTrue(leer("huelePie") as Long > 0); gps = 0.0; pasan(80); assertEquals("sin un lugar bueno está adentro", 0L, leer("huelePie")); assertEquals(2 * Nucleo.DESCANSO, leer("descanso")); pasan(200); assertEquals("descansa", 0L, leer("huelePie")); assertNull(n.viaje)
+            en { n.ajustes.iniciarPie = false }; pasan(600); assertEquals("apagado en Ajustes", 0L, leer("huelePie")); hace(Actividad.Que.VEHICULO); gps = 40.0; pasan(10); assertNotNull("los vehículos siguen", n.viaje)
+        } finally { avisa(false); hace(Actividad.Que.QUIETO) }
+    }
+
+    @Test fun `camina, se sube al auto, se baja y sigue a pie`() {
+        avisa(true); try {
+            hace(Actividad.Que.A_PIE); camina(600); assertEquals(Modo.PIE, n.viaje!!.modo); ver(Huellas.BLUETOOTH, "AA:BB")
+            gps = 50.0; pasan(12); val v = n.viaje!!; assertTrue("por la velocidad, antes de que avise Android", v.vehiculo); hace(Actividad.Que.VEHICULO, ms = 5000); assertSame(v, n.viaje); pasan(300); assertNull("ese Bluetooth no es de nadie", v.auto)
+            hace(Actividad.Que.A_PIE); camina(400); val l = n.base.viajes(null); assertEquals(2, l.size); val w = n.viaje!!; assertEquals("la caminata siguiente ya empezó", Modo.PIE, w.modo); assertTrue("y desde que se bajó: ${w.km}", w.km > 0.45)
+            camina(310, 0.0); assertEquals(listOf("PIE", null, "PIE"), n.base.viajes(null).map { it["modo"] })
+            // Al decir cuál era, lo aprende: la próxima vez se reconoce por el Bluetooth.
+            n.cambiar(n.base.viajes(null)[1]["id"] as Long, n.auto!!.id, Modo.VEHICULO); en { }; hace(Actividad.Que.QUIETO); ver(Huellas.BLUETOOTH, "AA:BB"); hace(Actividad.Que.VEHICULO); gps = 40.0; pasan(10); assertEquals(n.auto!!.id, n.viaje!!.auto)
+        } finally { avisa(false); hace(Actividad.Que.QUIETO) }
+    }
+
+    @Test fun `con un solo auto, Android Auto en uno prestado no se anota como propio`() {
+        val a = n.auto!!.id; en { n.base.ponerHuella(Huellas.de(Huellas.MODELO, "Ram|Rampage")!!, a) }; ver(Huellas.MODELO, "Ram|Rampage"); salir(); assertEquals(a, n.viaje!!.auto); llegar(); val km = n.base.andado(a, 0, Long.MAX_VALUE)
+        salir(); assertEquals(a, n.viaje!!.auto); ver(Huellas.MODELO, "Fiat|Cronos"); assertNull(n.viaje!!.auto); pasan(60); llegar(); assertEquals(km, n.base.andado(a, 0, Long.MAX_VALUE), 0.05); assertEquals(1, n.base.viajes(a).size); assertEquals(2, n.base.viajes(null).size)
+    }
 
     @Test fun `el GPS se prende un rato por una señal, y se apaga solo`() {
         oler("movimiento"); assertTrue(leer("hueleGps") as Long > 0); assertTrue(leer("hueleObd") as Long > 0); pasan(50); assertEquals(0L, leer("hueleGps")); pasan(110); assertEquals(0L, leer("hueleObd"))
@@ -85,20 +118,19 @@ class InicioSoloTest {
         avisa(true); try {
             // Caminar no prende nada. En el vehículo sí, y empieza aunque vaya despacio, por una calle con tránsito.
             hace(Actividad.Que.A_PIE); assertEquals(0L, leer("hueleGps")); gps = 5.0; pasan(120); assertNull(n.viaje)
-            hace(Actividad.Que.VEHICULO, ms = 60_000); assertTrue(leer("hueleGps") as Long > 0); assertTrue(n.conServicio()); gps = 18.0; pasan(6); val v = n.viaje!!; assertEquals(Origen.MOVIMIENTO, v.origen); assertEquals("pregunta igual", 1, v.duda)
+            hace(Actividad.Que.VEHICULO, ms = 60_000); assertTrue(leer("hueleGps") as Long > 0); assertTrue(n.conServicio()); gps = 18.0; pasan(6); val v = n.viaje!!; assertEquals(Origen.MOVIMIENTO, v.origen); assertNull(v.auto)
             gps = 50.0; pasan(200); gps = 0.0; hace(Actividad.Que.QUIETO); pasan(280); assertSame("una parada corta, con el ajuste en 5 minutos", v, n.viaje); gps = 50.0; pasan(60); val km = v.km
             // Se baja y camina: cierra a los dos minutos, y lo que caminó no cuenta.
-            gps = 4.0; pasan(20); hace(Actividad.Que.VEHICULO, false); pasan(30); hace(Actividad.Que.A_PIE, ms = 20_000); pasan(60); assertSame(v, n.viaje); pasan(20); assertNull(n.viaje); assertEquals(km, n.dudas.single()["km"] as Double, 0.1)
+            gps = 4.0; pasan(20); hace(Actividad.Que.VEHICULO, false); pasan(30); hace(Actividad.Que.A_PIE, ms = 20_000); pasan(60); assertSame(v, n.viaje); pasan(20); assertNull(n.viaje); assertEquals(km, n.base.viajes(null).single()["km"] as Double, 0.1)
             // Un aviso viejo, que llegó tarde, no prende el GPS.
             pasan(200); hace(Actividad.Que.VEHICULO, ms = 20 * 60_000L); assertEquals(0L, leer("hueleGps"))
         } finally { avisa(false); hace(Actividad.Que.A_PIE) }
     }
 
-    @Test fun `quieto en el auto apaga el GPS, y baja del colectivo a su auto`() {
+    @Test fun `quieto en el auto apaga el GPS, y sigue mirando`() {
         avisa(true); try {
             hace(Actividad.Que.VEHICULO); assertTrue(leer("hueleGps") as Long > 0); gps = 0.0; pasan(160); assertEquals("nadie se movió", 0L, leer("hueleGps"))
-            en { n.alarma() }; assertTrue("sigue en el vehículo: mira de nuevo", leer("hueleGps") as Long > 0 || leer("tOlio") as Long > 0); gps = 40.0; pasan(10); val v = n.viaje!!; n.confirmarViaje(v.id, false); en { }; assertNull(n.viaje); pasan(300); assertNull("sigue en el colectivo", n.viaje)
-            gps = 4.0; hace(Actividad.Que.A_PIE); pasan(200); hace(Actividad.Que.VEHICULO); gps = 40.0; pasan(10); assertNotNull("ahora puede ser el suyo", n.viaje)
+            en { n.alarma() }; assertTrue("sigue en el vehículo: mira de nuevo", leer("hueleGps") as Long > 0 || leer("tOlio") as Long > 0); gps = 40.0; pasan(10); assertNotNull(n.viaje)
         } finally { avisa(false); hace(Actividad.Que.A_PIE) }
     }
 
@@ -108,25 +140,11 @@ class InicioSoloTest {
         en { ol.prestar(false) }; val antes = oyen(); try { en { ol.prestar(true) }; assertEquals("sin los avisos, escucha", antes + 1, oyen()); avisa(true); en { ol.prestar(true) }; assertEquals(antes, oyen()); avisa(false); en { ol.prestar(true) }; assertEquals(antes + 1, oyen()); en { ol.prestar(false) }; assertEquals(antes, oyen()) } finally { avisa(false); en { ol.prestar(false) } }
     }
 
-    @Test fun `las preguntas no saltan en pantalla, y son una sola para todos los viajes`() {
-        val m = n.ctx.getSystemService(android.app.NotificationManager::class.java); m.cancelAll()
-        fun hay() = m.activeNotifications.filter { it.id != 1 }
-        fun titulo() = hay().single().notification.extras.getCharSequence("android.title").toString()
-        gps = 45.0; pasan(120); assertEquals(1, n.viaje!!.duda); assertTrue("andando no avisa", hay().isEmpty()); gps = 5.0; pasan(ESPERA); assertNull(n.viaje); assertEquals("¿Viajaste en tu auto?", titulo())
-        gps = 45.0; pasan(120); assertNotNull(n.viaje); gps = 5.0; pasan(ESPERA); assertEquals(2, n.dudas.size); assertEquals("2 viajes sin contestar", titulo())
-        n.confirmarViaje(n.dudas[0]["id"] as Long, true); en { }; assertEquals("¿Viajaste en tu auto?", titulo()); m.cancelAll(); val otra = n.dudas.single()["id"] as Long; en { poner("dudas", n.dudas); com.tablero.app.AvisoViaje.alDia(n.ctx, n.dudas) }; assertTrue("si la deslizó, no vuelve", hay().isEmpty())
-        n.confirmarViaje(otra, true); en { }; assertTrue(hay().isEmpty()); AvisoCarga.mostrar(n.ctx, Cargado(20.0, 80.0, 33.0, hora)); for (c in m.notificationChannels) assertTrue("${c.id} no puede saltar", c.importance <= android.app.NotificationManager.IMPORTANCE_LOW); m.cancelAll()
-    }
-
-    @Test fun `cada aviso llega como se eligió, y apagado queda la pregunta en la app`() {
-        val m = n.ctx.getSystemService(android.app.NotificationManager::class.java); m.cancelAll()
-        fun hay() = m.activeNotifications.filter { it.id != 1 }
-        fun viajar() { gps = 45.0; pasan(120); gps = 5.0; pasan(ESPERA); assertNull(n.viaje) }
-        n.ajustes.avisoViajes = Canales.NO; viajar(); assertTrue(hay().isEmpty()); assertEquals("está en la app", 1, n.dudas.size)
-        n.ajustes.avisoViajes = Canales.SONIDO; viajar(); val c = m.getNotificationChannel(hay().single().notification.channelId); assertEquals("suena, sin saltar", android.app.NotificationManager.IMPORTANCE_DEFAULT, c.importance)
-        n.ajustes.avisoViajes = Canales.SILENCIO; viajar(); assertEquals(android.app.NotificationManager.IMPORTANCE_LOW, m.getNotificationChannel(hay().single().notification.channelId).importance); m.cancelAll()
+    @Test fun `el aviso de la carga llega como se eligió, y no salta en pantalla`() {
+        val m = n.ctx.getSystemService(android.app.NotificationManager::class.java); m.cancelAll(); fun hay() = m.activeNotifications.filter { it.id != 1 }
+        m.createNotificationChannel(android.app.NotificationChannel("pendientes", "Viajes sin contestar", 2)); Canales.sacarViejos(n.ctx); assertNull("ya no se pregunta", m.getNotificationChannel("pendientes"))
         n.ajustes.p.edit().putBoolean("avisarCarga", false).commit(); assertEquals("la llave de antes se respeta", Canales.NO, n.ajustes.avisoNafta); AvisoCarga.mostrar(n.ctx, Cargado(20.0, 80.0, 33.0, hora)); assertTrue(hay().isEmpty())
-        n.ajustes.avisoNafta = Canales.SILENCIO; AvisoCarga.mostrar(n.ctx, Cargado(20.0, 80.0, 33.0, hora)); assertEquals(1, hay().size); m.cancelAll()
+        for ((modo, x) in listOf(Canales.SONIDO to android.app.NotificationManager.IMPORTANCE_DEFAULT, Canales.SILENCIO to android.app.NotificationManager.IMPORTANCE_LOW)) { n.ajustes.avisoNafta = modo; AvisoCarga.mostrar(n.ctx, Cargado(20.0, 80.0, 33.0, hora)); assertEquals(x, m.getNotificationChannel(hay().single().notification.channelId).importance) }; m.cancelAll()
     }
 
     @Test fun `el aviso de espera se puede ocultar, y grabando se ve siempre`() {
@@ -141,27 +159,27 @@ class InicioSoloTest {
 
     @Test fun `un viaje pasa a otro auto con sus km y su consumo`() {
         val a = n.auto!!.id; val b = otro("Etios"); ver(Huellas.CHASIS, "C1"); en { n.base.ponerHuella(Huellas.de(Huellas.CHASIS, "C1")!!, a) }; salir(); llegar(); val v = n.base.viajes(a).single(); val km = v["km"] as Double; assertTrue(n.base.viajes(b).isEmpty()); assertEquals(km, n.base.andado(a, 0, Long.MAX_VALUE), 0.05)
-        n.cambiarAuto(v["id"] as Long, b); en { }; assertTrue(n.base.viajes(a).isEmpty()); assertEquals(1, n.base.viajes(b).size); assertEquals(1, n.base.viajes(null).size); assertEquals(0.0, n.base.andado(a, 0, Long.MAX_VALUE), 0.05); assertEquals(km, n.base.andado(b, 0, Long.MAX_VALUE), 0.05)
+        n.cambiar(v["id"] as Long, b, Modo.VEHICULO); en { }; assertTrue(n.base.viajes(a).isEmpty()); assertEquals(1, n.base.viajes(b).size); assertEquals(1, n.base.viajes(null).size); assertEquals(0.0, n.base.andado(a, 0, Long.MAX_VALUE), 0.05); assertEquals(km, n.base.andado(b, 0, Long.MAX_VALUE), 0.05)
         assertEquals("sigue en uso el mismo", a, n.auto!!.id); en { n.ajustes.guardarTanque("$b", 40.0) }; assertEquals(40.0, n.ultimoNivel(b)!!.first, 0.01); assertNull("sin viajes no se sabe cuándo", n.ultimoNivel(a))
     }
 
-    @Test fun `con un solo auto nunca pregunta`() { ver(Huellas.CHASIS, "CHASIS1"); salir(); assertEquals(0, n.viaje!!.duda); llegar(); assertEquals(1, n.base.huellas().size); assertTrue(n.dudas.isEmpty()) }
+    @Test fun `con un solo auto y el OBD2, es ése`() { ver(Huellas.CHASIS, "CHASIS1"); salir(); assertEquals(n.auto!!.id, n.viaje!!.auto); llegar(); assertEquals(1, n.base.huellas().size) }
 
-    @Test fun `con dos autos pregunta una vez, y después los reconoce`() {
-        val rampage = n.auto!!.id; val etios = otro("Etios"); ver(Huellas.CHASIS, "CHASIS-R"); salir(); val v = n.viaje!!; assertEquals(Viaje.CUAL, v.duda); assertEquals(v.id, n.preguntaAuto()!!.id)
-        llegar(); assertEquals("sin contestar, pendiente", 1, n.dudas.size); assertEquals(0, n.base.viajes(null).size); assertEquals(0.0, n.base.andado(rampage, 0, Long.MAX_VALUE) + n.base.andado(etios, 0, Long.MAX_VALUE), 0.001)
-        n.confirmarViaje(v.id, true, etios); en { }; assertEquals(1, n.base.viajes(etios).size); assertEquals(0, n.base.viajes(rampage).size); assertTrue(n.base.andado(etios, 0, Long.MAX_VALUE) > 0.5); assertTrue(n.dudas.isEmpty())
-        // La segunda vez, por el chasis; y con otro chasis, no lo confunde: vuelve a preguntar.
-        en { n.elegirAuto(rampage) }; ver(Huellas.CHASIS, "CHASIS-R"); salir(); assertEquals(0, n.viaje!!.duda); assertEquals(etios, n.viaje!!.auto); llegar()
-        ver(Huellas.CHASIS, "CHASIS-OTRO"); salir(); assertEquals(Viaje.CUAL, n.viaje!!.duda); n.confirmarViaje(n.viaje!!.id, true, rampage); en { }; assertEquals(rampage, n.viaje!!.auto); assertNull(n.preguntaAuto()); llegar(); assertEquals(2, n.base.huellas().size)
+    @Test fun `con dos autos no supone, y con decirle uno aprende`() {
+        val rampage = n.auto!!.id; val etios = otro("Etios"); ver(Huellas.CHASIS, "CHASIS-R"); salir(); assertNull(n.viaje!!.auto)
+        llegar(); val v = n.base.viajes(null).single(); assertNull(v["auto"]); assertEquals(0.0, n.base.andado(rampage, 0, Long.MAX_VALUE) + n.base.andado(etios, 0, Long.MAX_VALUE), 0.001)
+        n.cambiar(v["id"] as Long, etios, Modo.VEHICULO); en { }; assertEquals(1, n.base.viajes(etios).size); assertEquals(0, n.base.viajes(rampage).size); assertTrue(n.base.andado(etios, 0, Long.MAX_VALUE) > 0.5)
+        // La segunda vez, por el chasis; y con otro chasis, no lo confunde.
+        en { n.elegirAuto(rampage) }; ver(Huellas.CHASIS, "CHASIS-R"); salir(); assertEquals(etios, n.viaje!!.auto); llegar()
+        ver(Huellas.CHASIS, "CHASIS-OTRO"); salir(); assertNull(n.viaje!!.auto); llegar(); n.cambiar(n.base.viajes(null)[0]["id"] as Long, rampage, Modo.VEHICULO); en { }; assertEquals(2, n.base.huellas().size)
     }
 
     @Test fun `Android Auto dice el modelo, y dos iguales no se confunden`() {
         en { n.base.guardarAuto(n.auto!!.id, ContentValues().apply { put("marca", "Ram"); put("modelo", "Rampage") }) }; val a = n.auto!!.id; val b = otro("Etios", "Toyota", "Etios")
-        n.datosDelAuto("Toyota", "Etios", 2015); en { }; en { }; assertEquals("lo elige solo", b, n.auto!!.id); salir(); assertEquals(b, n.viaje!!.auto); assertEquals(0, n.viaje!!.duda); llegar()
+        n.datosDelAuto("Toyota", "Etios", 2015); en { }; en { }; assertEquals("lo elige solo", b, n.auto!!.id); salir(); assertEquals(b, n.viaje!!.auto); llegar()
         // Compra otro igual: el modelo solo ya no alcanza, pero el chasis sí.
         val c = otro("Etios nuevo", "Toyota", "Etios"); en { n.base.ponerHuella(Huellas.de(Huellas.MODELO, "Toyota|Etios|2015")!!, null); n.modeloAuto = null; n.marcaAuto = null }
-        ver(Huellas.MODELO, "Toyota|Etios|2015"); ver(Huellas.CHASIS, "NUEVO"); salir(); assertEquals(Viaje.CUAL, n.viaje!!.duda); n.confirmarViaje(n.viaje!!.id, true, c); en { }; llegar()
+        ver(Huellas.MODELO, "Toyota|Etios|2015"); ver(Huellas.CHASIS, "NUEVO"); salir(); assertNull(n.viaje!!.auto); llegar(); n.cambiar(n.base.viajes(null)[0]["id"] as Long, c, Modo.VEHICULO); en { }
         en { n.elegirAuto(a) }; ver(Huellas.MODELO, "Toyota|Etios|2015"); ver(Huellas.CHASIS, "NUEVO"); assertEquals(c, n.auto!!.id)
     }
 

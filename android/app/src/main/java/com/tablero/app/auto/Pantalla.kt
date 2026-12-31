@@ -62,8 +62,7 @@ class Pantalla(c: CarContext) : Screen(c), SurfaceCallback {
         h.postAtFrontOfQueue { h.removeCallbacks(deslizar); dibujo.pagina = a.toFloat(); de = antes; lado = hacia; desde = SystemClock.uptimeMillis(); cuadro.run() }
     }
 
-    private var pregunte = 0L
-    private fun refrescar() { Nucleo.preguntaAuto()?.let { v -> if (v.id != pregunte) { pregunte = v.id; carContext.mainExecutor.execute { runCatching { screenManager.push(CualAuto(carContext, v.id)) } } } }; pintar(); if (grababa != null && grababa != (Nucleo.viaje != null)) alCambiar() }
+    private fun refrescar() { pintar(); if (grababa != null && grababa != (Nucleo.viaje != null)) alCambiar() }
     private fun alCambiar() = carContext.mainExecutor.execute { runCatching { invalidate() }; h.post { pintar() } }
 
     private fun boton() = Action.Builder().apply { if (carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_5) setFlags(Action.FLAG_IS_PERSISTENT) }
@@ -214,14 +213,6 @@ class Mas(c: CarContext, private val de: Pantalla) : Screen(c) {
             .setImage(CarIcon.Builder(IconCompat.createWithResource(carContext, s.icono)).setTint(CarColor.createCustom(0xFF0B7F93.toInt(), 0xFF2EC4D6.toInt())).build(), Row.IMAGE_TYPE_ICON)
             .setBrowsable(true).setOnClickListener { de.ir(s.ordinal); screenManager.popToRoot(); de.invalidate() }.build())
         return ListTemplate.Builder().setTitle("Más").setHeaderAction(Action.BACK).setSingleList(l.build()).build()
-    }
-}
-
-/** «¿En qué auto vas?», con la lista de Android Auto. */
-class CualAuto(c: CarContext, private val v: Long) : Screen(c) {
-    override fun onGetTemplate(): Template {
-        val l = ItemList.Builder(); for (a in Nucleo.opciones().take(5)) l.addItem(Row.Builder().setTitle(a.nombre).setOnClickListener { Nucleo.confirmarViaje(v, true, a.id); screenManager.pop() }.build())
-        return ListTemplate.Builder().setTitle("¿En qué auto vas?").setHeaderAction(Action.BACK).setSingleList(l.build()).build()
     }
 }
 

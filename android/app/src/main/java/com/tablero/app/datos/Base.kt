@@ -19,7 +19,7 @@ class Punto(
 )
 
 /** Todo queda acá, en el celu. No hay ninguna copia afuera. */
-class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db", null, 4) {
+class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db", null, 5) {
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true); db.enableWriteAheadLogging() }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -34,7 +34,7 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
         // Lo andado por minuto, se guarde o no como viaje: sin esto, los viajes cortos faltarían en el consumo.
         db.execSQL("CREATE TABLE andado(auto INTEGER REFERENCES auto(id) ON DELETE CASCADE, t INTEGER NOT NULL, km REAL, kmObd REAL, litrosObd REAL)")
         db.execSQL("CREATE INDEX andado_auto ON andado(auto, t)")
-        cuatro(db)
+        cuatro(db); cinco(db)
     }
 
     /**
@@ -66,7 +66,13 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
         // Con duda: se grabó por moverse, y falta que la persona diga si era su auto. No cuenta para nada hasta entonces.
         if (a < 3) { db.execSQL("ALTER TABLE viaje ADD COLUMN origen TEXT"); db.execSQL("ALTER TABLE viaje ADD COLUMN duda INTEGER DEFAULT 0") }
         if (a < 4) cuatro(db)
+        if (a < 5) cinco(db)
     }
+    /**
+     * La versión 5: se graban todos los trayectos y no se pregunta nada. `modo` dice cómo fue (vacío, en un vehículo; ver
+     * [com.tablero.app.nucleo.Modo]), y un viaje sin auto es de un vehículo no identificado. Los que esperaban una respuesta quedan así.
+     */
+    private fun cinco(db: SQLiteDatabase) { db.execSQL("ALTER TABLE viaje ADD COLUMN modo TEXT"); db.execSQL("UPDATE viaje SET auto=NULL, duda=0, litros=NULL, precio=NULL, medido=0, fuente=NULL WHERE duda>0") }
 
     fun autos(): List<Auto> = readableDatabase.rawQuery("SELECT * FROM auto ORDER BY id", null).lista {
         Auto(it.l("id")!!, it.s("nombre")!!, it.s("marca"), it.s("modelo"), it.l("anio")?.toInt(), it.s("vin"), it.s("combustible"), it.d("tanque"), it.d("cilindrada"), it.l("preferido") == 1L, it.s("uid").orEmpty())
@@ -83,7 +89,7 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
     fun preferir(id: Long?) = writableDatabase.execSQL("UPDATE auto SET preferido=(id=${id ?: -1}) WHERE preferido<>(id=${id ?: -1})")
     fun borrarAuto(id: Long) = writableDatabase.delete("auto", "id=?", arrayOf("$id"))
 
-    fun abrirViaje(auto: Long, inicio: Long, simulado: Boolean): Long =
+    fun abrirViaje(auto: Long?, inicio: Long, simulado: Boolean): Long =
         writableDatabase.insertOrThrow("viaje", null, ContentValues().apply { put("auto", auto); put("inicio", inicio); put("simulado", if (simulado) 1 else 0) })
     fun actualizarViaje(id: Long, v: ContentValues) = writableDatabase.update("viaje", v, "id=?", arrayOf("$id"))
     fun borrarViaje(id: Long) = writableDatabase.delete("viaje", "id=?", arrayOf("$id"))
@@ -92,9 +98,7 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
     fun viajeAbierto(): Map<String, Any?>? = readableDatabase.rawQuery("SELECT * FROM viaje WHERE fin IS NULL ORDER BY id DESC LIMIT 1", null).lista { it.mapa() }.firstOrNull()
     fun ultimoPunto(id: Long): Long? = readableDatabase.rawQuery("SELECT max(t) t FROM punto WHERE viaje=?", arrayOf("$id")).lista { it.l("t") }.firstOrNull()
     fun viajes(auto: Long?): List<Map<String, Any?>> =
-        readableDatabase.rawQuery("SELECT * FROM viaje WHERE fin IS NOT NULL AND ifnull(duda,0)=0 ${if (auto != null) "AND auto=$auto" else ""} ORDER BY inicio DESC", null).lista { it.mapa() }
-    /** Los terminados que falta confirmar. */
-    fun dudas(): List<Map<String, Any?>> = readableDatabase.rawQuery("SELECT * FROM viaje WHERE fin IS NOT NULL AND duda>0 ORDER BY inicio DESC", null).lista { it.mapa() }
+        readableDatabase.rawQuery("SELECT * FROM viaje WHERE fin IS NOT NULL ${if (auto != null) "AND auto=$auto" else ""} ORDER BY inicio DESC", null).lista { it.mapa() }
     fun viaje(id: Long) = readableDatabase.rawQuery("SELECT * FROM viaje WHERE id=?", arrayOf("$id")).lista { it.mapa() }.firstOrNull()
 
     fun guardarPuntos(viaje: Long, ps: List<Punto>) = writableDatabase.run {
@@ -150,12 +154,14 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
         writableDatabase.insert("andado", null, ContentValues().apply { put("auto", auto); put("viaje", viaje); put("t", t); put("km", km); put("kmObd", kmObd); put("litrosObd", litrosObd) })
     }
     /** El viaje era de otro auto: sus km y sus litros cuentan para ése. Los de este celu se anotaron por minuto, sin decir de qué viaje: se restan de uno y se suman al otro. */
-    fun pasarAndado(m: Map<String, Any?>, a: Long) {
-        val de = m["auto"] as Long; if (de == a) return; val uid = m["uid"] as? String
-        if (writableDatabase.update("andado", ContentValues().apply { put("auto", a) }, "viaje=?", arrayOf(uid ?: "")) > 0) return
+    fun pasarAndado(m: Map<String, Any?>, a: Long?) {
+        val de = m["auto"] as? Long; if (de == a) return; val uid = m["uid"] as? String ?: ""
+        if ((if (a == null) writableDatabase.delete("andado", "viaje=?", arrayOf(uid)) else writableDatabase.update("andado", ContentValues().apply { put("auto", a) }, "viaje=?", arrayOf(uid))) > 0) return
         fun d(k: String) = (m[k] as? Number)?.toDouble() ?: 0.0
         val t = m["fin"] as? Long ?: return
-        sumarAndado(de, t, -d("km"), -d("kmObd"), -d("litrosObd")); sumarAndado(a, t, d("km"), d("kmObd"), d("litrosObd"))
+        if (de != null) sumarAndado(de, t, -d("km"), -d("kmObd"), -d("litrosObd"))
+        // El de otro celu se anota con su nombre: si allá lo borran, acá se va entero.
+        if (a != null) sumarAndado(a, t, d("km"), d("kmObd"), d("litrosObd"), uid.takeIf { m["equipo"] != null })
     }
     /** Km y litros medidos con el OBD2 desde una fecha. */
     fun medido(auto: Long, desde: Long, hasta: Long = Long.MAX_VALUE): Pair<Double, Double> = readableDatabase.rawQuery("SELECT sum(kmObd) a, sum(litrosObd) b FROM andado WHERE auto=? AND t>? AND t<=?", arrayOf("$auto", "$desde", "$hasta")).lista { (it.d("a") ?: 0.0) to (it.d("b") ?: 0.0) }.first()

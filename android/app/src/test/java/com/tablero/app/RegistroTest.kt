@@ -117,7 +117,14 @@ class RegistroTest {
         android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(f, null).use { d -> javaClass.getResource("/base-2.8.3.sql")!!.readText().split(";").filter { it.isNotBlank() }.forEach(d::execSQL); d.version = 1
             d.execSQL("INSERT INTO auto(id,nombre,tanque) VALUES(1,'Rampage',55)"); d.execSQL("INSERT INTO viaje(id,auto,inicio,fin,km,litros) VALUES(11,1,1000,5000000,17.9,1.85)"); for (i in 0..300) d.execSQL("INSERT INTO punto(viaje,t,lat,lon,vel) VALUES(11,${1000 + i * 10_000L},${-31.4 + if (i in 50..200) 0.05 else i * 0.001},-64.2,${if (i in 50..200) 0 else 40})")
             d.execSQL("INSERT INTO carga(auto,t,litros,precio,lleno) VALUES(1,2000,40.13,90050,1)") }
-        val b = com.tablero.app.datos.Base(c); val v = b.viajes(1).single(); assertEquals(17.9, v["km"] as Double, 0.0); assertEquals(301, b.puntos(11).size); assertEquals(40.13, b.cargas(1).single().litros, 0.0); assertEquals(4, b.readableDatabase.version); assertEquals(24, (v["uid"] as String).length); assertEquals(1L, v["sucio"]); assertEquals(1, b.autos().size); assertTrue(b.dudas().isEmpty())
+        val b = com.tablero.app.datos.Base(c); val v = b.viajes(1).single(); assertEquals(17.9, v["km"] as Double, 0.0); assertEquals(301, b.puntos(11).size); assertEquals(40.13, b.cargas(1).single().litros, 0.0); assertEquals(5, b.readableDatabase.version); assertEquals(24, (v["uid"] as String).length); assertEquals(1L, v["sucio"]); assertEquals(1, b.autos().size); assertNull(b.viajes(1).single()["modo"])
         assertNull(v["paradas"]); assertEquals(1, b.paradas(v).size); assertEquals(1, b.paradas(b.viaje(11)!!).size); assertTrue((b.viaje(11)!!["paradas"] as String).isNotEmpty()); b.close(); android.database.sqlite.SQLiteDatabase.deleteDatabase(f)
+    }
+
+    @Test fun `los viajes sin contestar de la 3_9_0 quedan como no identificados`() {
+        val c = ApplicationProvider.getApplicationContext<android.app.Application>(); val f = c.getDatabasePath("tablero.db"); android.database.sqlite.SQLiteDatabase.deleteDatabase(f); f.parentFile!!.mkdirs()
+        com.tablero.app.datos.Base(c).use { b -> val d = b.writableDatabase; d.execSQL("INSERT INTO auto(id,nombre) VALUES(1,'Rampage')"); d.execSQL("INSERT INTO viaje(id,auto,inicio,fin,km,litros,duda) VALUES(1,1,1000,2000,5,1,0),(2,1,3000,4000,7,1,1),(3,1,5000,6000,8,1,2)"); d.execSQL("UPDATE viaje SET sucio=0"); d.execSQL("ALTER TABLE viaje DROP COLUMN modo"); d.version = 4 }
+        com.tablero.app.datos.Base(c).use { b -> val l = b.viajes(null); assertEquals(listOf(3L, 2L, 1L), l.map { it["id"] }); assertEquals(listOf(null, null, 1L), l.map { it["auto"] }); assertEquals(listOf(null, null, 1.0), l.map { it["litros"] }); assertEquals("los cambiados se sincronizan", listOf(1L, 1L, 0L), l.map { it["sucio"] }) }
+        android.database.sqlite.SQLiteDatabase.deleteDatabase(f)
     }
 }

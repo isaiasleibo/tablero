@@ -3,9 +3,19 @@
 ## Qué auto es
 
 - **Huellas** (`Huellas`): el chasis por OBD2, el identificador y el modelo que da Android Auto, y el Bluetooth de la radio del auto. Se guardan resumidas: el chasis no queda escrito en ningún lado.
-- **Con un solo auto nunca se pregunta.** Con varios, si las huellas no alcanzan, el viaje queda con `duda = 2` y a los 45 segundos se pregunta en el auto, en el celu y con un aviso. La respuesta enseña: la próxima vez se reconoce solo.
-- Sin respuesta queda pendiente: no figura en Viajes, no suma km y su nivel de nafta va aparte. **La app nunca supone** (así lo pidió Isaías). El preferido sólo va primero en la lista.
+- **Nunca se pregunta** (pedido de Isaías, 31/12/2026): se graba igual y, si no se sabe qué auto es, queda como **vehículo no identificado** (`viaje.auto` vacío). No suma km ni consumo a ningún auto, no se le estima el gasto y su nivel de nafta va aparte. La app tampoco supone.
+- Con un solo auto cargado, es ése si lo dice Android Auto, el OBD2 o la persona al grabar a mano, y nada lo contradice (`Nucleo.esAjeno`: otro chasis, u otro modelo por Android Auto). Por movimiento solo no alcanza: hace falta una huella, como su Bluetooth.
+- En el viaje se puede corregir cómo fue (`Nucleo.cambiar`): en qué auto, no identificado, a pie o en bici. Al elegir un auto, aprende sus huellas.
 - El chasis manda: si un viaje estaba anotado en otro auto, se corrige. Dos autos del mismo modelo no se distinguen por el modelo.
+
+## Todos los trayectos (4.0.0)
+
+- `viaje.modo`: vacío es en un vehículo; `PIE` y `BICI`. Se prenden y apagan en Ajustes, «Grabar solo» (`iniciarMov` e `iniciarPie`, las dos prendidas de fábrica).
+- **A pie**: Android avisa que camina (`Actividad`); al minuto se prende el GPS hasta 3 minutos, y se graba si se alejó 150 m, contando desde donde salió. Si no, se apaga y cada vez descansa más (de 3 a 12 minutos): por la casa no tiene que gastar. Necesita el permiso «Actividad física».
+- Termina a los 5 minutos sin moverse de un radio de 50 m. Se guarda desde 300 m. La distancia va de lugar en lugar y no por la velocidad, que tan despacio no sirve.
+- Cada parada larga corta el trayecto: en el día se ven uno atrás del otro, con la parada en el medio.
+- **De a pie al auto y al revés**: subirse cierra la caminata (Android Auto, motor, aviso de Android o 25 km/h); al cerrarse un viaje, lo que caminó después de bajarse es el comienzo de la caminata.
+- A pie no se busca el OBD2 ni se cuentan km del auto.
 
 ## Varios autos en la pantalla
 
@@ -18,10 +28,10 @@
 
 - **Es optativa y viene apagada.** La llave está en las preferencias `cuenta`, aparte de los ajustes, porque esos van enteros en el registro que se comparte.
 - **Qué cambió lo anota la base sola**, con disparadores (`Base.cuatro`): `uid`, `cambiado` y `sucio` en autos, viajes y cargas, y lo borrado en `tacho`. Lo que llega se escribe con `sinc.aplica = 1`, que los calla.
-- No salen los viajes en marcha, los que tienen una pregunta pendiente ni los de los emuladores. El recorrido va aparte, comprimido.
+- No salen los viajes en marcha ni los de los emuladores. El recorrido va aparte, comprimido.
 - El mismo auto cargado en dos celus se junta si comparte una huella, o si tiene el mismo nombre, combustible y tanque. Queda el de menor `uid`, para que los dos celus elijan el mismo.
 - **Graba uno solo** (`Nube.vivo`, `Nucleo.ceder`): con más de un celu, cada uno avisa cada 25 segundos. Si dos avisos seguidos están a menos de 400 metros, es el mismo viaje y se queda el que tiene Android Auto; si no, el del OBD2; si empatan, el primero. El otro guarda lo que grabó antes, suelta el adaptador y pregunta cada minuto si el que grababa sigue. En dos autos distintos siguen los dos.
-- **Si en el viaje no se pudieron avisar** (sin señal, o el segundo celu sin ubicación), el segundo queda con la pregunta «¿era tu auto?». Al sincronizar se compara con los de los otros celus (`Repetidos`): si a la misma hora estaban en el mismo lugar, se descarta solo (3.8.2; el 30/12 le quedaron dos así al S24).
+- **Si en el viaje no se pudieron avisar** (sin señal, o el segundo celu sin ubicación), los dos suben el viaje. Al sincronizar se comparan (`Nube.repetidos`): si a la misma hora estaban en el mismo lugar y uno no sabe qué auto era, ése se descarta solo.
 - **Conflictos**: dos viajes que se pisan más de un minuto (sin internet, por ejemplo). No cuentan hasta que la persona elige.
 - **Los registros completos** suben sólo con «Compartir mis registros», solos al terminar cada viaje. Es una llave de la cuenta, no del celu. Se ven en el panel.
 - **También los de viajes que no quedan** (pedido de Isaías, 29/12/2026): `Registro.descartar` los aparta en `sueltos/` con el motivo (corto, no era mío, otro celu, repetido) y suben a la tabla `suelto`, que dura seis meses. Lo que se borra a propósito desde la lista de viajes se borra de todos lados, con su registro.

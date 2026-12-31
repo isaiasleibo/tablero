@@ -12,7 +12,7 @@ import kotlin.math.abs
 
 /**
  * Todo lo que se puede decir de un viaje terminado: cada dato con su curva, su mínimo y su máximo, y lo que se deduce de
- * ellos. Sale del registro segundo a segundo, que pesa y dura 40 viajes; esto, unos pocos KB, queda para siempre y va a
+ * ellos. Sale del registro segundo a segundo, que pesa y dura 100 viajes; esto, unos pocos KB, queda para siempre y va a
  * los otros celus. Sin registro ni resumen, se hace con los puntos del recorrido, que traen menos.
  */
 object Detalle {

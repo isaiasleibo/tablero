@@ -22,7 +22,7 @@ class Servicio : Service() {
         Vigia.programar(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("viaje", "Viaje", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
-        com.tablero.app.AvisoViaje.sacarViejos(this)
+        com.tablero.app.Canales.sacarViejos(this)
     }
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {

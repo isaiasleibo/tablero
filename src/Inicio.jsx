@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AvisoCaja, Bloque, Boton, Chapa, Cifras, Contando, Curva, Datos, Encabezado, Explica, Icono, Nivel, Numero, Opciones, Redonda, Rollo, usarAndar, usarAparece, usarCada, usarPedido } from './piezas.jsx';
 import { FotoRecorrido, MapaVivo } from './mapas.jsx';
-import { usarAutos } from './autos.jsx';
-import { cardinal, dia, hora, num, plata, reloj } from './lib/formato.js';
+import { aPie, conQue, contar, iconoDe, usarAutos } from './autos.jsx';
+import { cardinal, dia, num, plata, reloj } from './lib/formato.js';
 import { CLAVES, tablero } from './lib/puente.js';
 
 const AIRE = { lados: 44, arriba: 110, abajo: 84 }, CON_CLIMA = { ...AIRE, arriba: 138 }, RANGOS = [60, 300, 600, 1800, 3600];
@@ -47,13 +47,11 @@ function Panel({ f, u, activa }) {
   const giro = useRef(r ?? 0); if (r != null) { const x = ((((r - giro.current) % 360) + 540) % 360) - 180; if (Math.abs(x) >= 2) giro.current += x; }   // con menos, es el sensor que tiembla
   const prom = [`Promedio`, num(f.promedio?.valor, 1), `${U}/100`];
   return <>
-    {u ? <div key="dia" className="cabeza-dia fila-h"><button className="crece" onClick={() => a.abrir('dia', { ids: u.ids })}><h1 className="t-enorme">{u.dia}</h1><Explica><Contando v={u.vs.reduce((s, x) => s + x.km, 0)} dec={1} /> km, {u.vs.length === 1 ? 'un viaje' : `${u.vs.length} viajes`}</Explica></button>{u.tramos.length > 0 && <Redonda icono="play" d="Ver recorrido" t={56} llena onClick={() => a.abrir('repetir', { ids: u.ids })} />}</div>
+    {u ? <div key="dia" className="cabeza-dia fila-h"><button className="crece" onClick={() => a.abrir('dia', { ids: u.ids })}><h1 className="t-enorme">{u.dia}</h1><Explica><Contando v={u.vs.reduce((s, x) => s + x.km, 0)} dec={1} /> km, {contar(u.vs)}</Explica></button>{u.tramos.length > 0 && <Redonda icono="play" d="Ver recorrido" t={56} llena onClick={() => a.abrir('repetir', { ids: u.ids })} />}</div>
       : <div key="vel" className="cabeza-dia fila-h" style={{ alignItems: 'flex-end' }}>
         <div className="crece fila-h" style={{ alignItems: 'baseline' }}><span className={`numero velocidad ${v ? 'graba' : ''} ${vel == null ? 'sin' : ''}`}><Cifras t={num(vel)} /></span><span className="t-medio gris" style={{ marginLeft: 8 }}>km/h</span></div>
         {v && <div className="fin" style={{ paddingBottom: 18 }}><div className="fila-h" style={{ justifyContent: 'flex-end' }}><i className="vivo-punto" /><span className="numero" style={{ fontSize: 22 }}><Cifras t={reloj(f.hora - v.inicio)} /></span></div><span className="numero" style={{ fontSize: 22 }}><Cifras t={num(v.km, 1)} /><small style={{ fontSize: 13 }}>km</small></span></div>}
       </div>}
-    {v?.duda > 0 && <Duda duda={v.duda} id={v.id} autos={f.autos}>Lo grabo igual. También podés contestar después.</Duda>}
-    {f.dudas?.map((d) => <Duda key={d.id} duda={d.duda} id={d.id} autos={f.autos} termino>{num(d.km, 1)} km, {fechaHora(d.inicio, d.fin)}</Duda>)}
     {v?.cierraEn != null && <AvisoCaja><div className="crece"><div className="t-medio">{v.origen === 'OBD' ? 'Motor apagado' : 'Android Auto desconectado'}</div><Explica>{v.origen === 'OBD' ? 'El viaje termina solo si no lo volvés a arrancar.' : 'El viaje termina solo si no lo volvés a conectar.'}</Explica></div><span className="numero" style={{ fontSize: 26, color: 'var(--naranja)', marginLeft: 12 }}>{reloj(v.cierraEn)}</span></AvisoCaja>}
     {f.nube?.conflictos > 0 && <Pendiente icono="aviso" tono="var(--naranja)" t={f.nube.conflictos === 1 ? 'Dos viajes a la misma hora' : `${f.nube.conflictos} viajes repetidos`} d="Se grabaron en dos celus. Tocá para elegir cuál queda" onClick={() => a.abrir('conflictos')} />}
     {f.nube?.cedido && <AvisoCaja tono="var(--turquesa)"><div><div className="t-medio">Está grabando otro celu</div><Explica>Este viaje lo guarda el otro, y acá aparece al terminar.</Explica></div></AvisoCaja>}
@@ -61,8 +59,8 @@ function Panel({ f, u, activa }) {
     {f.version?.nueva && !f.version.callada && !f.viaje && <Pendiente icono="celu" t={`Hay una versión nueva: ${f.version.nueva.numero}`} d="Tocá para ver qué cambia y descargarla" onClick={() => a.abrir('version')} />}
     {f.recarga && <Pendiente icono="consumo" t={`¿Cargaste unos ${num(f.recarga.litros)} litros?`} d="Tocá para poner cuánto pagaste" onClick={() => a.abrir('carga', { recarga: f.recarga })} />}
     {f.auto?.tanque == null && <Pendiente icono="auto" t="Completá los datos del auto" d="Con la capacidad del tanque se calcula el consumo" onClick={() => a.abrir('auto', { auto: f.auto })} />}
-    {/* Con varios autos, de cuál son la nafta y la autonomía. */}
-    {autos.length > 1 && f.auto && !(v?.duda > 0) && <button className="de-auto" onClick={() => a.abrir('autos')}><Icono n="auto" t={20} /><b>{f.auto.nombre}</b><Icono n="despues" t={15} /></button>}
+    {/* Grabando, en qué va. Si no, con varios autos, de cuál son la nafta y la autonomía. */}
+    {v ? <div className="de-auto"><Icono n={iconoDe(v)} t={20} /><b>{conQue({ ...v, autoNombre: v.auto != null ? f.auto?.nombre : null })}</b></div> : autos.length > 1 && f.auto && <button className="de-auto" onClick={() => a.abrir('autos')}><Icono n="auto" t={20} /><b>{f.auto.nombre}</b><Icono n="despues" t={15} /></button>}
     <div className="relojes" ref={rel}>
       <Reloj n="Altura" icono={<Icono n="altimetro" t={26} style={{ color: tono }} />} v={num(val(f, 'altura'))} u="m" bajo={pen != null ? `${num(pen, 1)} %` : 'Altura'} tono={pen != null ? tono : undefined} /><i />
       <Reloj n="Rumbo" icono={r != null ? <Icono n="flecha" t={26} clase="giro" style={{ color: 'var(--turquesa)', transform: `rotate(${giro.current}deg)` }} /> : <Icono n="brujula" t={26} style={{ color: 'var(--gris)' }} />} v={r == null ? '--' : cardinal(r)} bajo={r != null ? `${num(r)}°` : 'Rumbo'} /><i />
@@ -70,25 +68,17 @@ function Panel({ f, u, activa }) {
     </div>
     {!v && <Boton icono="grabar" tintaIcono="var(--grabar)" onClick={() => tablero.empezar()}>Grabar viaje</Boton>}
     {/* Parado y sin ningún dato, esta parte serían sólo guiones. */}
-    {(v || [f.promedio?.valor, nivel, val(f, 'odometro')].some((x) => x != null)) && <Bloque onClick={() => a.ir(2)}>
+    {!(v && aPie(v)) && (v || [f.promedio?.valor, nivel, val(f, 'odometro')].some((x) => x != null)) && <Bloque onClick={() => a.ir(2)}>
       <Datos tam={24} columnas={f.instantaneo ? 3 : 2} l={[f.instantaneo ? (l100 != null ? ['Ahora', num(l100, 1), `${U}/100`] : ['Ahora', num(val(f, 'lh'), 1), `${U}/h`]) : prom, ...(f.instantaneo ? [prom] : []), v ? ['Gastaste', plata(v.consumo && f.precioLitro != null ? f.precioLitro * v.consumo.valor : null)] : ['Odómetro', num(val(f, 'odometro')), 'km']]} />
       <div style={{ padding: '18px 0 10px' }}><Nivel f={nivel} /></div>
     </Bloque>}
-    {v && <div><Boton tipo="suave terminar" icono="detener" onClick={a.terminar}>Terminar viaje</Boton><Boton tipo="texto" icono="compartir" onClick={() => a.hacer(() => tablero.compartirRegistroViaje({ id: v.id }))}>Compartir el registro hasta ahora</Boton></div>}
+    {v && <div><Boton tipo="suave terminar" icono="detener" onClick={a.terminar}>{v.modo === 'PIE' ? 'Terminar caminata' : 'Terminar viaje'}</Boton><Boton tipo="texto" icono="compartir" onClick={() => a.hacer(() => tablero.compartirRegistroViaje({ id: v.id }))}>Compartir el registro hasta ahora</Boton></div>}
     {(f.desnivel?.min != null || v) && <Bloque><Encabezado t="Altímetro"><Explica>{f.datos.altura ? { CELU: 'Barómetro y GPS', AUTO: 'GPS del auto' }[f.datos.altura.f] ?? 'GPS del celu' : 'Sin señal'}</Explica></Encabezado><Datos l={[['Mínima', num(f.desnivel?.min), 'm'], ['Máxima', num(f.desnivel?.max), 'm'], ['Subida', num(f.desnivel?.subida), 'm'], ['Bajada', num(f.desnivel?.bajada), 'm']]} /></Bloque>}
     <Graficos rango={f.rango} activa={activa} />
   </>;
 }
 const Reloj = ({ n, icono, v, u, bajo, tono, onClick }) => { const T = onClick ? 'button' : 'div'; return <T aria-label={n} className={onClick ? 'toca' : ''} onClick={onClick}>{icono}<Numero v={v} u={u} tam={29} /><div className="bajo" style={{ color: tono }}>{bajo}</div></T>; };
 const Pendiente = ({ icono, tono = 'var(--turquesa)', t, d, onClick }) => <AvisoCaja tono={tono} onClick={onClick}><Icono n={icono} t={25} style={{ color: tono, marginRight: 16 }} /><div><div className="t-medio">{t}</div><Explica>{d}</Explica></div></AvisoCaja>;
-
-const fechaHora = (a, b) => `${dia(a).toLowerCase()} de ${hora(a)} a ${hora(b)}`;
-/** Un viaje que no se sabe si era en un auto suyo (1), o en cuál (2). Hasta que conteste no cuenta para nada. */
-function Duda({ duda, id, autos = [], termino, children }) {
-  const a = usarAndar(), varios = autos.length > 1, dice = (si, auto) => a.hacer(async () => { await tablero.confirmarViaje({ id, si, auto: auto?.id ?? null }); a.cambio(); a.avisar(si ? `Anotado${auto ? `: ${auto.nombre}` : ''}` : 'No se guarda'); });
-  return <div className="duda"><div className="t-medio">{duda === 2 || varios ? (termino ? '¿En qué auto viajaste?' : '¿En qué auto vas?') : termino ? '¿Viajaste en tu auto?' : '¿Estás viajando en tu auto?'}</div><Explica>{children}</Explica>
-    <div className="respuestas">{varios ? autos.map((x) => <Boton key={x.id} tipo="suave" onClick={() => dice(true, x)}>{x.nombre}</Boton>) : <Boton onClick={() => dice(true)}>Sí, en mi auto</Boton>}{duda === 1 && <Boton tipo="suave" onClick={() => dice(false)}>{varios ? 'En ninguno' : 'No'}</Boton>}</div></div>;
-}
 
 const GRAFICOS = [['vel', 'Velocidad', 0, 60, 'var(--turquesa)'], ['altura', 'Altura', undefined, undefined, 'var(--verde)'], ['pendiente', 'Pendiente', -5, 5, 'var(--naranja)'], ['nivel', 'Combustible', 0, 100, 'var(--violeta)']];
 function Graficos({ rango, activa }) {

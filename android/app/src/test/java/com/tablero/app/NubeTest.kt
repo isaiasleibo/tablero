@@ -50,8 +50,8 @@ class NubeTest {
     @Test fun `un celu nuevo recibe todo`() {
         val a = n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage"); put("tanque", 55.0); put("combustible", "nafta") }); n.base.ponerHuella("vin:abc", a); val v = viaje(a, T, T + H)
         n.base.guardarCarga(null, ContentValues().apply { put("auto", a); put("t", T); put("litros", 40.13); put("precio", 90050.0); put("lleno", 1) })
-        val enMarcha = n.base.abrirViaje(a, T + 5 * H, false); val dudoso = viaje(a, T + 6 * H, T + 7 * H).also { n.base.actualizarViaje(it, ContentValues().apply { put("duda", 1) }) }
-        entrar(); assertEquals("lo dudoso y lo que está en marcha no sale", 2, n.base.readableDatabase.rawQuery("SELECT count(*) c FROM viaje WHERE sucio=1", null).lista { it.l("c")!! }.single().toInt()); assertTrue(enMarcha != dudoso)
+        val enMarcha = n.base.abrirViaje(a, T + 5 * H, false); val prueba = viaje(a, T + 6 * H, T + 7 * H).also { n.base.actualizarViaje(it, ContentValues().apply { put("simulado", 1) }) }
+        entrar(); assertEquals("lo de prueba y lo que está en marcha no sale", 2, n.base.readableDatabase.rawQuery("SELECT count(*) c FROM viaje WHERE sucio=1", null).lista { it.l("c")!! }.single().toInt()); assertTrue(enMarcha != prueba)
         otro = entraOtro("nadie"); assertEquals("otra cuenta no ve nada", 0, suyo().getJSONArray("cambios").length()); otro = entraOtro(); assertEquals(3, suyo().getJSONArray("cambios").length())
         val uid = n.base.viaje(v)!!["uid"]; borrarTodo(); Nube.salir(); entrar()
         val b = n.base.autos().single(); assertEquals("Rampage", b.nombre); assertEquals(55.0, b.tanque!!, 0.0); assertEquals(mapOf("vin:abc" to b.id), n.base.huellas()); val w = n.base.viajes(b.id).single(); assertEquals(uid, w["uid"]); assertEquals(10.0, w["km"] as Double, 0.0)
@@ -107,7 +107,7 @@ class NubeTest {
         Nube.compartir(true); Nube.ya(); assertTrue(Nube.comparte)
         abrir(); terminar(); assertNull(n.viaje); val d = Registro.apartados().single(); assertTrue(d.name.endsWith("_corto")); assertTrue(File(d, "resumen.txt").readText().contains("[viaje]")); assertTrue(File(d, "eventos.txt").readText().contains("No quedó guardado"))
         Nube.ya(); assertTrue("subió y no queda en el celu", Registro.apartados().isEmpty()); assertEquals(1L, sueltos("corto"))
-        val v = abrir(); v.duda = Viaje.ES_MIO; en { n.javaClass.getDeclaredMethod("ceder", Viaje::class.java, String::class.java, Long::class.java).apply { isAccessible = true }.invoke(n, v, "Otro celu", v.inicio) }; Nube.ya(); assertEquals(1L, sueltos("otro-celu"))
+        val v = abrir(); en { n.javaClass.getDeclaredMethod("ceder", Viaje::class.java, String::class.java, Long::class.java).apply { isAccessible = true }.invoke(n, v, "Otro celu", v.inicio) }; Nube.ya(); assertEquals(1L, sueltos("otro-celu"))
         // Dos a la vez: el que pierde ya había subido.
         Thread.sleep(5); en { n.javaClass.getDeclaredField("cedido").apply { isAccessible = true }.set(n, false) }
         val w = viaje(a, T, T + H); Registro.abrir(w, ""); Registro.cerrar(); Nube.ya(); assertEquals(1L, db("SELECT count(*) n FROM archivo WHERE que='registro'"))
@@ -117,16 +117,24 @@ class NubeTest {
         Nube.compartir(false); assertEquals(0L, db("SELECT count(*) n FROM suelto"))
     }
 
-    @Test fun `si otro celu ya grabó ese viaje, no pregunta`() {
+    @Test fun `si otro celu ya grabó ese viaje, queda uno solo y sin preguntar`() {
         val a = n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage") }); val b = n.base.autos().single().uid; entrar(); otro = entraOtro()
-        fun dudoso(ini: Long, fin: Long) = viaje(a, ini, fin).also { n.base.actualizarViaje(it, ContentValues().apply { put("duda", 1) }) }
-        val igual = dudoso(T + H / 4, T + H / 2); val aparte = dudoso(T + 20 * H, T + 21 * H)
+        fun ajeno(ini: Long, fin: Long) = viaje(a, ini, fin).also { n.base.actualizarViaje(it, ContentValues().apply { putNull("auto"); put("origen", "MOVIMIENTO") }) }
+        val igual = ajeno(T + H / 4, T + H / 2); val aparte = ajeno(T + 20 * H, T + 21 * H)
         // El otro lo grabó entero, desde antes: a cada hora estaba donde estaba éste. Y a la hora del segundo, en otra ciudad.
         val ps = n.base.puntos(igual); val paso = (ps[1].t - ps[0].t); val linea = { t: Long, la: Double -> "$t,$la,-64.2,40,400,,," }
         val z = { l: List<String> -> java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(l.joinToString("\n").toByteArray()) } }.toByteArray() }
         suyo(obj("viaje", uid(5), JSONObject().put("auto", b).put("inicio", T).put("fin", T + H / 2 + 60_000).put("km", 30.0).put("equipo", "Otro celu")), obj("viaje", uid(6), JSONObject().put("auto", b).put("inicio", T + 20 * H).put("fin", T + 21 * H).put("km", 30.0).put("equipo", "Otro celu")))
         pide("/api/viaje/${uid(5)}/puntos", z(List(60) { linea(ps[0].t + (it - 10) * paso + 3000, ps[0].lat!! + (it - 10) * 0.002) }), m = "PUT"); pide("/api/viaje/${uid(6)}/puntos", z(List(60) { linea(T + 20 * H + it * 60_000L, -34.6 + it * 0.002) }), m = "PUT")
-        Nube.ya(); en { }; en { }; assertEquals("queda la pregunta del que era otro viaje", listOf(aparte), n.dudas.ifEmpty { n.base.dudas() }.map { it["id"] }); assertNull(n.base.viaje(igual)); assertEquals("los del otro celu siguen", 2, n.base.viajes(null).size)
+        Nube.ya(); Nube.ya(); assertNull(n.base.viaje(igual)); assertNotNull("en otra ciudad: es otro viaje", n.base.viaje(aparte)); assertEquals("los del otro celu siguen", 3, n.base.viajes(null).size); assertEquals(1, Nube.conflictos.size)
+    }
+
+    @Test fun `una caminata y un vehículo sin identificar llegan al otro celu`() {
+        val a = n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage") }); entrar(); otro = entraOtro()
+        suyo(obj("viaje", uid(5), JSONObject().put("modo", "PIE").put("inicio", T).put("fin", T + H).put("km", 2.0).put("equipo", "Otro celu")), obj("viaje", uid(6), JSONObject().put("inicio", T + 2 * H).put("fin", T + 3 * H).put("km", 9.0).put("equipo", "Otro celu"))); Nube.ya()
+        val l = n.base.viajes(null); assertEquals(listOf(null, "PIE"), l.map { it["modo"] }); assertTrue(l.all { it["auto"] == null }); assertEquals(0.0, n.base.andado(a, 0, Long.MAX_VALUE), 0.0)
+        n.cambiar(l[0]["id"] as Long, a, Modo.VEHICULO); en { }; assertEquals(9.0, n.base.andado(a, 0, Long.MAX_VALUE), 0.0); Nube.ya()
+        val v = suyo().getJSONArray("cambios").let { c -> (0 until c.length()).map { c.getJSONObject(it) } }.first { it.getString("uid") == uid(6) }.getJSONObject("datos"); assertEquals(n.base.autos().single().uid, v.getString("auto"))
     }
 
     @Test fun `la llave no va en el registro que se comparte`() {

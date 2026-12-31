@@ -153,14 +153,14 @@ export function MapaVivo({ aca, traza, abajo = 40, activa }) {
 }
 
 /** El mapa de la repetición: el camino que falta, apenas marcado; el hecho, encendido; y la cámara atrás del auto. `T` es una referencia al milisegundo: el mapa la mira solo, sin que la pantalla se vuelva a armar. */
-export const MapaPelicula = memo(function MapaPelicula({ peli, T, sigue, ritmo, aire, alListo }) {
-  const caja = useRef(null), [listo, pon] = useState(false), [vivo, ponVivo] = useState(false), [fuera, ponFuera] = useState(false), estado = useRef({}); estado.current.ritmo = ritmo;
+export const MapaPelicula = memo(function MapaPelicula({ peli, T, anda, ritmo, camara: cam, alGesto, aire, alListo }) {
+  const caja = useRef(null), [listo, pon] = useState(false), [vivo, ponVivo] = useState(false), [fuera, ponFuera] = useState(false), estado = useRef({}); Object.assign(estado.current, { ritmo, anda, alGesto, ...cam });
   const tramos = useMemo(() => { const g = []; for (const n of peli.nodos) (g[n.viaje] ??= []).push([n.lat, n.lon]); return g; }, [peli]), dentro = useMemo(() => peli.paradas.filter((p) => p.dentro).map((p) => [peli.nodos[p.nodo].lat, peli.nodos[p.nodo].lon]), [peli]), salida = useMemo(() => peli.en(0), [peli]);
   useEffect(() => { const t = setTimeout(() => ponVivo(true), 420), u = setTimeout(() => alListo(), 5000); return () => { clearTimeout(t); clearTimeout(u); }; }, []);
   useEffect(() => { if (listo) { const t = setTimeout(() => ponFuera(true), 850); return () => clearTimeout(t); } }, [listo]);
-  return <>{vivo && <Lienzo {...{ caja, tramos, dentro, aire, estado, peli, T, sigue }} alListo={() => { pon(true); alListo(); }} />}{!fuera && <div className={`tapa-mapa ${listo ? 'fuera' : ''}`}><Dibujado tramos={tramos} aire={aire} paradas={dentro} cuadro={salida} /></div>}</>;
+  return <>{vivo && <Lienzo {...{ caja, tramos, dentro, aire, estado, peli, T }} alListo={() => { pon(true); alListo(); }} />}{!fuera && <div className={`tapa-mapa ${listo ? 'fuera' : ''}`}><Dibujado tramos={tramos} aire={aire} paradas={dentro} cuadro={salida} /></div>}</>;
 });
-function Lienzo({ caja, tramos, dentro, aire, estado, peli, T, sigue, alListo }) {
+function Lienzo({ caja, tramos, dentro, aire, estado, peli, T, alListo }) {
   const [n, pon] = useState(0), dibujo = useRef({ q: peli.en(T.current), halo: 22, alfa: 0.25 });
   const r = usarMapa(caja, true, (m) => {
     const c = css('--turquesa'), N = peli.nodos, d = dibujo.current, segmentos = N.slice(1).flatMap((b, i) => (b.viaje === N[i].viaje ? [[N[i].lat, N[i].lon, N[i].km, b.lat, b.lon, b.km]] : []));
@@ -172,26 +172,39 @@ function Lienzo({ caja, tramos, dentro, aire, estado, peli, T, sigue, alListo })
     let ya = false; const va = () => { if (!ya) { ya = true; alListo(); } }; m.once('idle', va); setTimeout(va, 1200);
     // Los nombres se acomodan cada tanto y no todo el tiempo, y con dos puntos por píxel alcanza: se está moviendo.
   }, { fadeDuration: 400, pixelRatio: Math.min(window.devicePixelRatio, 2) });
+  /*
+   * La cámara. Si sigue al punto y si elige sola el zoom lo decide la persona, con los botones o con los dedos: arrastrar
+   * el mapa la suelta, y pellizcar deja el zoom a mano. Mientras hay un dedo no se toca: moverla corta el gesto.
+   */
   useEffect(() => {
-    const m = r.current, d = dibujo.current; if (!m) return; let vivo = true;
-    for (const k of ['dragPan', 'scrollZoom', 'doubleClickZoom', 'touchZoomRotate']) m[k][sigue ? 'disable' : 'enable'](); m.touchZoomRotate.disableRotation();
+    const m = r.current, d = dibujo.current, e = estado.current, c = caja.current; if (!m) return; if (import.meta.env.DEV) window.mapaDePrueba = m; let vivo = true;
+    const dedos = new Set(); let varios = false, arrastro = false, zoomeo = false;
+    const baja = (x) => { if (!dedos.size) varios = arrastro = false; dedos.add(x.pointerId); if (dedos.size > 1) varios = true; };
+    const sube = (x) => { if (dedos.delete(x.pointerId) && !dedos.size && arrastro && !varios) e.alGesto('sigue'); };
+    c.addEventListener('pointerdown', baja, true); for (const k of ['pointerup', 'pointercancel']) window.addEventListener(k, sube, true);
+    m.on('dragstart', (x) => { if (x.originalEvent) arrastro = true; }); m.on('zoomstart', (x) => { if (x.originalEvent) { zoomeo = true; e.alGesto('zoom'); } }); m.on('zoomend', () => { zoomeo = false; });
     const calma = () => { d.halo = 22; d.alfa = 0.25; };
-    if (!sigue) {
-      calma(); if (peli.en(T.current).fin) m.easeTo({ ...camara(tramos, caja.current.clientWidth, caja.current.clientHeight, aire), duration: 1400 });
-      let visto = null; const f = () => { if (!vivo) return; if (T.current !== visto) { visto = T.current; d.q = peli.en(visto); m.triggerRepaint(); } requestAnimationFrame(f); }; f(); return () => { vivo = false; };
-    }
-    // Arranca desde el plano general y se acerca; después lo sigue suave, sin temblar con cada punto.
-    let z = m.getZoom(), incl = m.getPitch(), { lat: la, lng: lo } = m.getCenter(), ab = m.getPadding().bottom ?? 0, antes = performance.now(), parado = 0;
+    let z, incl, la, lo, ab, antes = performance.now(), parado = 0, visto = T.current, arranco = false, suelta = true, general = false, era = '';
     const f = (ya) => {
-      if (!vivo) return;
+      if (!vivo) return; requestAnimationFrame(f);
       // Por tiempo y no por cuadro: así va igual en un celu lento.
-      const ms = Math.min(100, Math.max(1, ya - antes)), k = ms / 16.7, lento = 1 - 0.965 ** k, rapido = 1 - 0.91 ** k, q = peli.en(T.current); antes = ya; d.q = q;
+      const ms = Math.min(100, Math.max(1, ya - antes)), k = ms / 16.7, lento = 1 - 0.965 ** k, rapido = 1 - 0.91 ** k, t = T.current, movio = t !== visto, q = movio ? peli.en(t) : d.q; antes = ya; visto = t; d.q = q;
       // En la parada, una onda sale del auto y se apaga.
-      if (q.parada) { parado += ms; const o = (parado % 800) / 800; d.halo = 12 + 38 * o; d.alfa = 0.5 * (1 - o); } else if (parado > 0) { parado = 0; calma(); }
-      z += (peli.cerca(estado.current.ritmo) - z) * lento; incl += (48 - incl) * lento; la += (q.lat - la) * rapido; lo += (q.lon - lo) * rapido; ab += (aire.abajo * 0.8 - ab) * lento;
-      m.jumpTo({ center: [lo, la], zoom: z, pitch: incl, bearing: 0, padding: { top: 0, left: 0, right: 0, bottom: ab } }); requestAnimationFrame(f);
+      if (q.parada && e.anda) { parado += ms; const o = (parado % 800) / 800; d.halo = 12 + 38 * o; d.alfa = 0.5 * (1 - o); m.triggerRepaint(); } else if (parado > 0) { parado = 0; calma(); m.triggerRepaint(); }
+      if (movio) m.triggerRepaint();
+      // Hasta que arranca se ve todo el recorrido, y al terminar también.
+      const como = `${e.sigue}${e.zoom}${e.ritmo}`; if (e.anda || movio || (era && como !== era)) { arranco = true; general = false; } era = como;
+      if (dedos.size || zoomeo || !e.sigue || !arranco || general) { suelta = true; return; }
+      if (q.fin && !e.anda && e.zoom) { general = suelta = true; m.easeTo({ ...camara(tramos, c.clientWidth, c.clientHeight, aire), duration: 1400 }); return; }
+      // La retoma desde donde haya quedado; se acerca, y después lo sigue suave, sin temblar con cada punto.
+      if (suelta) { suelta = false; z = m.getZoom(); incl = m.getPitch(); ({ lat: la, lng: lo } = m.getCenter()); ab = m.getPadding().bottom ?? 0; }
+      const dz = e.zoom ? peli.cerca(e.ritmo) - z : 0, di = 48 - incl, da = q.lat - la, dn = q.lon - lo, db = aire.abajo * 0.8 - ab;
+      // Ya llegó: en pausa no hay nada que volver a dibujar.
+      if (Math.abs(dz) < 0.002 && Math.abs(di) < 0.05 && Math.abs(db) < 0.3 && Math.hypot(da, dn) * 2 ** z < 0.15) return;
+      z += dz * lento; incl += di * lento; la += da * rapido; lo += dn * rapido; ab += db * lento;
+      m.jumpTo({ center: [lo, la], zoom: z, pitch: incl, bearing: 0, padding: { top: 0, left: 0, right: 0, bottom: ab } });
     };
-    requestAnimationFrame(f); return () => { vivo = false; };
-  }, [n, sigue]);
+    requestAnimationFrame(f); return () => { vivo = false; c.removeEventListener('pointerdown', baja, true); for (const k of ['pointerup', 'pointercancel']) window.removeEventListener(k, sube, true); };
+  }, [n]);
   return <div className="llena" ref={caja} />;
 }

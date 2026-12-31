@@ -33,10 +33,10 @@ export class Pelicula {
     this.dura = Math.trunc(km * this.msPorKm) + ps.length * PAUSA;
   }
   get sirve() { return this.nodos.length >= 2 && this.nodos.at(-1).km > 0.02; }
-  /** Qué tan cerca va la cámara: en un día largo pasan kilómetros por segundo y, si no se aleja, el auto se le escapa. */
+  /** Qué tan cerca va la cámara: en un día largo pasan kilómetros por segundo y, si no se aleja, el auto se le escapa. Más lento se mira con más detalle: se acerca más. */
   cerca(ritmo) {
     const metros = this.msPorKm > 0 ? (1e6 / this.msPorKm) * ritmo : 1;
-    return entre(Math.log2((220 * 40075016 * Math.cos(this.nodos[0].lat * RAD)) / 512 / metros), 9.5, 14.6);
+    return entre(Math.log2((220 * 40075016 * Math.cos(this.nodos[0].lat * RAD)) / 512 / metros), 9.5, 14.6 - Math.log2(Math.min(1, ritmo)));
   }
   en(ms) {
     const N = this.nodos, cuadro = (i, n, parada, fin) => ({ nodo: i, lat: n.lat, lon: n.lon, km: n.km, hora: n.hora, vel: parada ? 0 : n.vel, alt: n.alt, parada, fin });
@@ -51,6 +51,14 @@ export class Pelicula {
     return { nodo: a, lat: m(x.lat, y.lat), lon: m(x.lon, y.lon), km, hora: Math.trunc(m(x.hora, y.hora)), vel: m(x.vel, y.vel), alt: m(x.alt, y.alt), parada: null, fin: false };
   }
 }
+
+/* ---------- la parte de la barra que se mira ---------- */
+/** Lo más corto que se puede ver, en ms de la repetición. */
+export const MINIMO = 600;
+/** La ventana [desde, hasta] de ese largo, corrida lo que haga falta para no salirse. */
+export const ventana = (desde, largo, dura) => { const l = entre(largo, Math.min(MINIMO, dura), dura), a = entre(desde, 0, dura - l); return [a, a + l]; };
+/** Acerca (más de 1) o aleja la ventana, sin mover de lugar el momento `fijo`. */
+export const acercar = ([a, b], dura, veces, fijo) => { const f = fijo >= a && fijo <= b ? fijo : (a + b) / 2, l = entre((b - a) / veces, Math.min(MINIMO, dura), dura); return ventana(f - ((f - a) / (b - a)) * l, l, dura); };
 
 /** Dónde poner la cámara para que entre todo, dejando libres los bordes. El mundo mide 512 px en el nivel 0. */
 const Y = (lat) => (1 - Math.log(Math.tan(lat * RAD) + 1 / Math.cos(lat * RAD)) / Math.PI) / 2;

@@ -24,6 +24,8 @@
 - **«Todos los datos» de un viaje** va plegado, por grupos, y cada dato se abre con su curva. Isaías pidió muchísimos datos, pero no a la vista.
 - **Viajes muestra días, no viajes.** Cada día lleva la foto de su recorrido (`FotoRecorrido`, se saca una vez y queda en la caché). Adentro: mapa, totales y, abajo de todo, los viajes con sus paradas.
 - **La repetición** (`Pelicula`, `Repetir`, `MapaPelicula`): avanza parejo según los km, dura entre 9 y 60 segundos, y en cada parada se detiene 1,6. `Pelicula` no sabe de mapas y tiene sus pruebas.
+- **La cámara de la repetición** (4.4.0, `Lienzo`): «Seguir el punto» y «Zoom automático», siempre a la vista. Arrastrar el mapa suelta la primera y pellizcarlo, la segunda; el zoom automático sin seguir no tiene sentido, así que prenderlo prende las dos. Lo elegido con los botones queda guardado (`localStorage.camara`); lo de los dedos, no. Con un dedo en el mapa la cámara no se mueve: `jumpTo` corta el gesto. En pausa y ya acomodada, no dibuja.
+- **La barra de la repetición muestra una ventana del tiempo** (`ven`, en ms de la repetición): se acerca con las lupas o pellizcando, se corre desde la barrita de abajo, y reproduciendo pasa sola a la parte que sigue. Las cuentas, en `pelicula.js`. Lo toca todo `pruebas/repetir.mjs`.
 - Las listas van en grupos de tarjetas casi pegadas (`Lista` y `Fila`), como en los Ajustes de Android.
 - Los íconos salen todos de `recursos/iconos.mjs`: `node recursos/iconos.mjs`.
 - Las pantallas dibujan una `Foto` de los datos, sacada dos veces por segundo, y le piden todo a `Acciones`. No hablan con `Nucleo` por su cuenta, salvo ajustes y series.

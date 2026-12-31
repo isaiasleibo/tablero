@@ -1,7 +1,7 @@
 import test from 'node:test';
 import a from 'node:assert/strict';
 import * as F from '../src/lib/formato.js';
-import { Pelicula, PAUSA, distancia, encuadre } from '../src/lib/pelicula.js';
+import { MINIMO, Pelicula, PAUSA, acercar, distancia, encuadre, ventana } from '../src/lib/pelicula.js';
 
 test('números escritos a mano', () => { for (const [t, v] of [['42,3', 42.3], ['42.3', 42.3], ['79.947', 79947], ['79.947,50', 79947.5], ['$ 1.200.000', 1200000], ['', null], ['hola', null], ['-3', null], ['55', 55], ['42,', 42], ['1.500,5', 1500.5]]) a.equal(F.leerNumero(t), v, t); });
 test('sin dato no hay número', () => {
@@ -31,7 +31,7 @@ test('la repetición con datos raros no se rompe', () => {
   const h = viaje(0, 10, -31.4); const p = new Pelicula([{ ...h, puntos: h.puntos.map((x, i) => (i >= 20 && i <= 40 ? [x[0], null, null, null, null] : x)) }]); a.ok(p.sirve); a.equal(p.en(Infinity).lat, h.puntos.at(-1)[1]); a.equal(p.en(-5).lat, h.puntos[0][1]);
   a.ok(new Pelicula([viaje(0, 10, -31.4), viaje(1200000, 10, -32.4)]).nodos.at(-1).km < 12); // el segundo arranca lejos: salta, pero no suma
 });
-test('la cámara: cerca en un viaje corto, lejos en uno largo o acelerado', () => { const c = new Pelicula([viaje(0, 10, -34.6)]); a.ok(Math.abs(c.cerca(1) - 14.6) < 0.001); a.ok(c.cerca(4) < 14.6); a.ok(new Pelicula(Array.from({ length: 30 }, (_, i) => viaje(i * 3600000, 20, -34.6 + i * 0.05))).cerca(1) < 13); });
+test('la cámara: cerca en un viaje corto, lejos en uno largo o acelerado', () => { const c = new Pelicula([viaje(0, 10, -34.6)]); a.ok(Math.abs(c.cerca(1) - 14.6) < 0.001); a.ok(c.cerca(4) < 14.6); a.ok(c.cerca(0.25) >= c.cerca(0.5) && c.cerca(0.5) >= c.cerca(1)); a.ok(new Pelicula(Array.from({ length: 30 }, (_, i) => viaje(i * 3600000, 20, -34.6 + i * 0.05))).cerca(1) < 13); });
 test('el recorrido queda adentro de lo libre, y pegado a dos de sus bordes', () => {
   const ps = [[-34.6037, -58.3816], [-34.558, -58.417], [-34.59, -58.375]], e = encuadre(ps, 390, 800, { lados: 40, arriba: 100, abajo: 290 }), xs = ps.map((p) => e.x(p[1])), ys = ps.map((p) => e.y(p[0]));
   a.ok(Math.min(...xs) >= 39.9 && Math.max(...xs) <= 350.1 && Math.min(...ys) >= 99.9 && Math.max(...ys) <= 510.1); a.ok(Math.max(...xs) - Math.min(...xs) > 309 || Math.max(...ys) - Math.min(...ys) > 409);
@@ -42,4 +42,9 @@ test('la repetición también se detiene en las paradas de adentro de un viaje',
   const v = viaje(0, 60, -31.4), t = (i) => v.puntos[i][0]; v.viaje.paradas = [{ desde: t(20), hasta: t(35), lat: 0, lon: 0 }]; const p = new Pelicula([v, viaje(80 * 60000, 10, -31.35)]);
   a.equal(p.paradas.length, 2); a.ok(p.paradas[0].dentro && !p.paradas[1].dentro); a.deepEqual(p.paradas.map((x) => x.numero), [1, 2]); a.equal(p.nodos[p.paradas[0].nodo].hora, t(20)); a.equal(p.nodos[p.paradas[0].nodo + 1].hora, t(35));
   let n = 0; for (let ms = 0; ms < p.dura; ms += 50) if (p.en(ms).parada === p.paradas[0]) n += 50; a.ok(Math.abs(n - PAUSA) <= 100);
+});
+
+test('acercar una parte del tiempo no mueve el momento elegido, ni se sale', () => {
+  a.deepEqual(acercar([0, 8000], 8000, 2, 4000), [2000, 6000]); a.deepEqual(acercar([0, 8000], 8000, 2, 0), [0, 4000]); a.deepEqual(acercar([0, 8000], 8000, 2, 8000), [4000, 8000]); a.deepEqual(acercar([2000, 6000], 8000, 0.5, 3000), [0, 8000]);
+  let v = [0, 8000]; for (let i = 0; i < 9; i++) v = acercar(v, 8000, 2, 5000); a.ok(Math.abs(v[1] - v[0] - MINIMO) < 0.01 && v[0] <= 5000 && v[1] >= 5000); a.deepEqual(acercar([4000, 6000], 8000, 2, 0), [4500, 5500]); a.deepEqual(ventana(7500, 2000, 8000), [6000, 8000]); a.deepEqual(ventana(-50, 2000, 8000), [0, 2000]); a.deepEqual(ventana(0, 10, 300), [0, 300]);
 });

@@ -1,8 +1,8 @@
 import { createServer } from 'node:http';
 import { gunzipSync } from 'node:zlib';
 import { config } from './config.js';
-import { Falla, borrarCuenta, compartir, deLlave, desvincular, entrar, quien, sacarEquipo, verCuenta, vincular } from './cuentas.js';
-import { guardarArchivo, guardarSuelto, leerArchivo, limpiarSueltos, sincronizar, soltar, vivo } from './sincro.js';
+import { Falla, borrarCuenta, compartir, deLlave, desvincular, entrar, olvidarRastro, ponerRastro, quien, sacarEquipo, verCuenta, vincular } from './cuentas.js';
+import { bajarRastro, guardarArchivo, guardarRastro, guardarSuelto, leerArchivo, limpiarSueltos, sincronizar, soltar, vivo } from './sincro.js';
 import { panel } from './panel.js';
 import { PAGINAS } from './paginas.js';
 
@@ -22,6 +22,9 @@ const RUTAS = {
   'POST /api/desvincular': async (q, e) => { desvincular(e, (await json(q)).sub); return verCuenta(e); },
   'POST /api/equipo/sacar': async (q, e) => { sacarEquipo(e, (await json(q)).id); return {}; },
   'POST /api/compartir': async (q, e) => { compartir(e, !!(await json(q)).si); return verCuenta(e); },
+  'POST /api/rastro': async (q, e) => { ponerRastro(e, !!(await json(q)).si); return verCuenta(e); },
+  'POST /api/rastro/olvidar': (q, e) => { olvidarRastro(e); return {}; },
+  'POST /api/rastro/bajar': async (q, e) => bajarRastro(e, await json(q)),
   'POST /api/borrar': (q, e) => { borrarCuenta(e); return {}; },
   'POST /api/sincronizar': async (q, e) => sincronizar(e, await json(q)),
   'POST /api/soltar': async (q, e) => { soltar(e, (await json(q)).viaje); return {}; },
@@ -43,6 +46,8 @@ export const servidor = createServer(async (q, r) => {
     if (a) { const e = deLlave(q.headers.authorization); if (q.method === 'PUT') { guardarArchivo(e, a[1], a[2], await cuerpo(q)); return manda(200, '{}'); } if (q.method === 'GET') return manda(200, leerArchivo(e.cuenta, a[1], a[2]), 'application/octet-stream'); }
     const s = q.method === 'PUT' && /^\/api\/suelto\/(\d{12,14})\/([a-z-]{3,20})$/.exec(u.pathname);
     if (s) { guardarSuelto(deLlave(q.headers.authorization), Number(s[1]), s[2], await cuerpo(q)); return manda(200, '{}'); }
+    const z = q.method === 'PUT' && /^\/api\/rastro\/(\d{5})$/.exec(u.pathname);
+    if (z) { guardarRastro(deLlave(q.headers.authorization), Number(z[1]), await cuerpo(q)); return manda(200, '{}'); }
     throw new Falla(404, 'No existe.');
   } catch (e) {
     if (!(e instanceof Falla)) console.error(new Date().toISOString(), q.method, u.pathname, e);

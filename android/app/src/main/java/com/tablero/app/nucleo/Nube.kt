@@ -88,7 +88,7 @@ object Nube {
     /** Los viajes quedan en el celu. */
     fun salir() { runCatching { p.getString("equipo", null)?.let { json("/api/equipo/sacar", JSONObject().put("id", it)) } }; olvidar() }
     fun borrarCuenta() { json("/api/borrar"); olvidar() }
-    private fun olvidar() { p.edit().clear().commit(); Registro.olvidarApartados(); NubeTrabajo.sacar(ctx); conflictos = emptyList(); error = null; ultima = 0 }
+    private fun olvidar() { p.edit().clear().commit(); base.borrarAjenos(); Registro.olvidarApartados(); NubeTrabajo.sacar(ctx); conflictos = emptyList(); error = null; ultima = 0 }
     val mail get() = p.getString("mail", null)
     val comparte get() = p.getBoolean("comparte", false)
 
@@ -107,7 +107,7 @@ object Nube {
     /** En el hilo de quien llama, y si falla dice por qué. */
     @Synchronized fun ya() {
         if (!hay) return; ocupada = true
-        try { soltar(); cambios(); archivos(); repetidos(); NubeTrabajo.sacar(ctx); error = null; ultima = System.currentTimeMillis(); p.edit().putLong("ultima", ultima).apply() }
+        try { soltar(); cambios(); archivos(); repetidos(); rastros(); NubeTrabajo.sacar(ctx); error = null; ultima = System.currentTimeMillis(); p.edit().putLong("ultima", ultima).apply() }
         catch (e: Exception) { error = (e as? Aviso)?.message ?: "Algo salió mal: ${e.message}"; throw e } finally { ocupada = false }
     }
 
@@ -145,6 +145,9 @@ object Nube {
             if (!comparte && r.getBoolean("comparte")) callado { it.execSQL("UPDATE viaje SET registro=1") }
             if (comparte && !r.getBoolean("comparte")) Registro.olvidarApartados()
             p.edit().putInt("equipos", r.getInt("equipos")).putBoolean("comparte", r.getBoolean("comparte")).apply()
+            // Lo borró desde cualquiera de sus celus: también se va de éste.
+            val borro = r.optLong("rastroDesde"); if (borro > p.getLong("rastroDesde", 0)) { base.borrarRastro(0, borro); base.borrarAjenos(); p.edit().putLong("rastroDesde", borro).apply() }
+            anotarRastro(r.optInt("rastro") == 1)
             conflictos = r.getJSONArray("conflictos").let { l -> List(l.length()) { l.getJSONArray(it).run { getString(0) to getString(1) } } }
             if (!r.getBoolean("sigue") && mios().length() == 0) break
         }
@@ -243,6 +246,26 @@ object Nube {
         for ((a, b) in conflictos) {
             val (va, queda) = listOf(de(a) ?: continue, de(b) ?: continue).sortedWith(compareBy({ it["auto"] != null }, { it["origen"] == Origen.AUTO.name || it["origen"] == Origen.OBD.name }, { (it["km"] as? Number)?.toDouble() ?: 0.0 }, { it["uid"] as String }))
             if (va["auto"] == null && Repetidos.esElMismo(base.puntos(va["id"] as Long), base.puntos(queda["id"] as Long))) { android.util.Log.i("Nube", "Repetido: queda el de ${queda["equipo"] ?: "este celu"}"); resolver(queda["uid"] as String); com.tablero.app.celu.Puente.avisarCambio() }
+        }
+    }
+    /* ---------- el rastro ---------- */
+
+    /** Si la persona aceptó, aparte de la cuenta, que el rastro vaya a sus otros celus. */
+    val rastro get() = hay && p.getBoolean("rastro", false)
+    private fun anotarRastro(si: Boolean) { if (si == p.getBoolean("rastro", false)) return; p.edit().putBoolean("rastro", si).remove("rastroSubido").remove("rastroVisto").remove("rastroSucios").apply(); if (!si) base.borrarAjenos() }
+    fun ponerRastro(si: Boolean): JSONObject = json("/api/rastro", JSONObject().put("si", si)).also { anotar(it); anotarRastro(si); if (si) sincronizar() }
+    /** De éste, del servidor y de los demás celus. */
+    fun olvidarRastro() { if (hay) json("/api/rastro/olvidar"); base.borrarRastro(); base.borrarAjenos(); p.edit().remove("rastroSubido").remove("rastroSucios").apply() }
+    /** Se cambió algo de días que quizás ya subieron. */
+    fun cambioRastro(a: Long, b: Long) { if (rastro) synchronized(p) { p.edit().putStringSet("rastroSucios", p.getStringSet("rastroSucios", null).orEmpty() + (a / Rastro.DIA..b / Rastro.DIA).map { "$it" }).apply() } }
+    private fun rastros() {
+        if (!rastro) return; val ahora = System.currentTimeMillis(); val sucios = p.getStringSet("rastroSucios", null).orEmpty(); val desde = p.getLong("rastroSubido", 0)
+        // Un día entero por vez: el de hoy se reemplaza en cada vuelta, y los de antes ya no cambian.
+        for (d in (sucios.mapNotNull { it.toLongOrNull() } + base.diasConRastro(desde)).distinct().sorted()) { pedir("PUT", "/api/rastro/$d", gz(base.diaDeRastro(d).toByteArray())); if ("$d" !in sucios) p.edit().putLong("rastroSubido", maxOf(desde, minOf(ahora, (d + 1) * Rastro.DIA))).apply() }
+        p.edit().putLong("rastroSubido", ahora).apply(); if (sucios.isNotEmpty()) synchronized(p) { p.edit().putStringSet("rastroSucios", p.getStringSet("rastroSucios", null).orEmpty() - sucios).apply() }
+        while (true) {
+            val r = json("/api/rastro/bajar", JSONObject().put("desde", p.getLong("rastroVisto", 0))); val l = r.getJSONArray("dias"); for (i in 0 until l.length()) l.getJSONObject(i).let { base.ponerAjeno(it.getString("de"), it.getLong("dia"), it.getString("nombre"), android.util.Base64.decode(it.getString("datos"), android.util.Base64.DEFAULT)) }
+            if (l.length() > 0) { p.edit().putLong("rastroVisto", l.getJSONObject(l.length() - 1).getLong("subido")).apply(); com.tablero.app.celu.Puente.avisarCambio() }; if (!r.getBoolean("sigue")) break
         }
     }
     /** El servidor no acepta más: uno más grande se saltea, para que no trabe a los que siguen. */

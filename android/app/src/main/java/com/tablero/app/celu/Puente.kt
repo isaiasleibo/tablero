@@ -115,10 +115,10 @@ class Puente : Plugin() {
     /** De qué ratos no hay datos, y por qué. */
     @PluginMethod fun huecos(c: PluginCall) = fondo(c) { js("huecos" to lista(Rastro.huecos(n.base, c.larga("desde")!!, minOf(c.larga("hasta")!!, System.currentTimeMillis())).map { js("desde" to it.desde, "hasta" to it.hasta, "por" to it.por, "metros" to it.metros, "de" to lugar(it.de), "a" to lugar(it.a)) })) }
     /** Lo que se movió entre dos trayectos, según el rastro. */
-    @PluginMethod fun rato(c: PluginCall) = fondo(c) { val l = n.base.rastro(c.larga("desde")!!, c.larga("hasta")!!); val m = Rastro.movido(l); js("marcas" to l.size, "metros" to Rastro.largo(m), "desde" to m.firstOrNull()?.t, "hasta" to m.lastOrNull()?.t, "puntos" to lista(m.map { lista(listOf(it.lat, it.lon)) })) }
+    @PluginMethod fun rato(c: PluginCall) = fondo(c) { val (_, m, marcas) = Rastro.mejor(n.base, c.larga("desde")!!, c.larga("hasta")!!); js("marcas" to marcas, "metros" to Rastro.largo(m), "desde" to m.firstOrNull()?.t, "hasta" to m.lastOrNull()?.t, "puntos" to lista(m.map { lista(listOf(it.lat, it.lon)) })) }
     @PluginMethod fun armar(c: PluginCall) = n.armar(c.larga("desde")!!, c.larga("hasta")!!, c.larga("auto"), Modo.de(c.texto("modo"))) { id -> if (id == null) c.reject("El rastro de ese rato no alcanza para armar un trayecto.") else c.resolve(js("id" to id)) }.let { }
-    @PluginMethod fun rastro(c: PluginCall) = fondo(c) { val (k, d) = n.base.cuantoRastro(); js("marcas" to k, "desde" to d) }
-    @PluginMethod fun borrarRastro(c: PluginCall) = fondo(c) { n.base.borrarRastro() }
+    @PluginMethod fun rastro(c: PluginCall) = fondo(c) { val (k, d) = n.base.cuantoRastro(); js("marcas" to k, "desde" to d, "sincroniza" to Nube.rastro) }
+    @PluginMethod fun borrarRastro(c: PluginCall) = aparte.execute { cuenta(c) { if (Nube.rastro) Nube.olvidarRastro() else n.base.borrarRastro(); null } }
     /** Todo lo demás de un viaje. En su propio hilo: puede tener que pedirlo al servidor. */
     @PluginMethod fun detalle(c: PluginCall) { val id = c.larga("id")!!; Thread { c.probar { JSObject.fromJSONObject(Detalle.de(context, id) ?: JSONObject()) } }.start() }
     @PluginMethod fun borrarViaje(c: PluginCall) = fondo(c) { val id = c.larga("id")!!; n.base.borrarViaje(id); Registro.borrar(id); Nube.pronto() }
@@ -200,6 +200,7 @@ class Puente : Plugin() {
     @PluginMethod fun verCuenta(c: PluginCall) = aparte.execute { cuenta(c) { Nube.verCuenta() } }
     @PluginMethod fun desvincular(c: PluginCall) = aparte.execute { cuenta(c) { Nube.desvincular(c.getString("sub")!!) } }
     @PluginMethod fun sacarEquipo(c: PluginCall) = aparte.execute { cuenta(c) { Nube.sacarEquipo(c.getString("id")!!) } }
+    @PluginMethod fun sincronizarRastro(c: PluginCall) = aparte.execute { cuenta(c) { Nube.ponerRastro(c.getBoolean("si")!!) } }
     @PluginMethod fun compartirDatos(c: PluginCall) = aparte.execute { cuenta(c) { Nube.compartir(c.getBoolean("si")!!) } }
     @PluginMethod fun sincronizar(c: PluginCall) = aparte.execute { cuenta(c) { Nube.ya(); null } }
     @PluginMethod fun salir(c: PluginCall) = aparte.execute { cuenta(c) { Nube.salir(); null } }

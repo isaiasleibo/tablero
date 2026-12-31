@@ -29,7 +29,7 @@ export function sincronizar(e, { desde = 0, cuenta, version, cambios = [] }) {
       if (c.borrado && c.tipo === 'viaje') hace('DELETE FROM archivo WHERE cuenta=? AND viaje=?', e.cuenta, c.uid);
     }
     const L = 400, l = todos('SELECT tipo, uid, datos, borrado, cambiado, rev FROM objeto WHERE cuenta=? AND rev>? ORDER BY rev LIMIT ?', e.cuenta, desde, L), rev = l.length ? l.at(-1).rev : uno('SELECT rev FROM cuenta WHERE id=?', e.cuenta).rev;
-    return { cuenta: e.cuenta, rev, sigue: l.length === L, tomados, cambios: l.map((o) => ({ ...o, datos: o.datos && JSON.parse(o.datos), borrado: !!o.borrado })), conflictos: conflictos(e.cuenta), equipos: uno('SELECT count(*) n FROM equipo WHERE cuenta=?', e.cuenta).n, comparte: !!uno('SELECT comparte FROM cuenta WHERE id=?', e.cuenta).comparte };
+    return { cuenta: e.cuenta, rev, sigue: l.length === L, tomados, cambios: l.map((o) => ({ ...o, datos: o.datos && JSON.parse(o.datos), borrado: !!o.borrado })), conflictos: conflictos(e.cuenta), equipos: uno('SELECT count(*) n FROM equipo WHERE cuenta=?', e.cuenta).n, comparte: !!uno('SELECT comparte FROM cuenta WHERE id=?', e.cuenta).comparte, ...uno('SELECT rastro, rastroDesde FROM cuenta WHERE id=?', e.cuenta) };
   });
 }
 
@@ -44,7 +44,7 @@ export function guardarArchivo(e, viaje, que, datos) {
 }
 const comparte = (e) => !!uno('SELECT comparte FROM cuenta WHERE id=?', e.cuenta).comparte;
 function conPermiso(e) { if (!comparte(e)) throw new Falla(403, 'La cuenta no comparte los registros.'); }
-function hayLugar(e) { if (uno('SELECT (SELECT coalesce(sum(length(datos)), 0) FROM archivo WHERE cuenta=?1) + (SELECT coalesce(sum(length(datos)), 0) FROM suelto WHERE cuenta=?1) n', e.cuenta).n > 5e8) throw new Falla(507, 'La cuenta no tiene más lugar.'); }
+function hayLugar(e) { if (uno('SELECT (SELECT coalesce(sum(length(datos)), 0) FROM archivo WHERE cuenta=?1) + (SELECT coalesce(sum(length(datos)), 0) FROM suelto WHERE cuenta=?1) + (SELECT coalesce(sum(length(datos)), 0) FROM rastro WHERE cuenta=?1) n', e.cuenta).n > 5e8) throw new Falla(507, 'La cuenta no tiene más lugar.'); }
 
 /** Los registros de viajes que no quedaron guardados. Duran seis meses. */
 export const MOTIVOS = { corto: 'Menos de 500 m', 'no-era-mio': 'Descartado', 'otro-celu': 'Lo grabó otro celu', repetido: 'Se eligió el de otro celu' };
@@ -64,6 +64,20 @@ export function soltar(e, viaje) {
 }
 export function leerSuelto(cuenta, de, inicio) { const a = uno('SELECT datos FROM suelto WHERE cuenta=? AND de=? AND inicio=?', cuenta, de, inicio); if (!a) throw new Falla(404, 'No existe.'); return a.datos; }
 export function leerArchivo(cuenta, viaje, que) { const a = uno('SELECT datos FROM archivo WHERE cuenta=? AND viaje=? AND que=?', cuenta, viaje, que); if (!a) throw new Falla(404, 'Todavía no se subió.'); return a.datos; }
+
+/* ---------- el rastro ---------- */
+/** Un día del rastro de un celu, comprimido como lo mandó: reemplaza al que había. Nadie más que los celus de la cuenta lo lee: el panel no lo muestra. */
+export function guardarRastro(e, dia, datos) {
+  if (!uno('SELECT rastro FROM cuenta WHERE id=?', e.cuenta).rastro) throw new Falla(403, 'La cuenta no sincroniza el rastro.');
+  if (datos.length > 2e6) throw new Falla(413, 'Un dato es demasiado grande.'); hayLugar(e);
+  // Siempre creciente: los otros celus piden lo posterior a lo último que bajaron.
+  junto(() => hace('INSERT OR REPLACE INTO rastro VALUES(?, ?, ?, ?, ?, ?)', e.cuenta, e.id, dia, e.nombre, datos, Math.max(Date.now(), (uno('SELECT max(subido) n FROM rastro WHERE cuenta=?', e.cuenta).n ?? 0) + 1)));
+}
+/** Lo que subieron los demás celus de la cuenta después de `desde`. */
+export function bajarRastro(e, { desde = 0 }) {
+  const L = 60, l = todos('SELECT equipo de, dia, nombre, datos, subido FROM rastro WHERE cuenta=? AND equipo<>? AND subido>? ORDER BY subido LIMIT ?', e.cuenta, e.id, Number(desde) || 0, L);
+  return { dias: l.map((x) => ({ ...x, datos: Buffer.from(x.datos).toString('base64') })), sigue: l.length === L };
+}
 
 /* ---------- quién está grabando ---------- */
 

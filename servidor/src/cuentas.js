@@ -34,6 +34,7 @@ export function deLlave(cabecera) {
   if (Date.now() - e.visto > 60_000) hace('UPDATE equipo SET visto=? WHERE id=?', Date.now(), e.id); return e;
 }
 export const verCuenta = (e) => ({
+  rastro: !!uno('SELECT rastro FROM cuenta WHERE id=?', e.cuenta).rastro,
   comparte: !!uno('SELECT comparte FROM cuenta WHERE id=?', e.cuenta).comparte, googles: todos('SELECT sub, email, nombre FROM google WHERE cuenta=? ORDER BY agregado', e.cuenta),
   equipos: todos('SELECT id, nombre, version, visto FROM equipo WHERE cuenta=? ORDER BY visto DESC', e.cuenta).map((x) => ({ ...x, este: x.id === e.id })),
 });
@@ -50,6 +51,8 @@ export function vincular(e, g, juntar) {
       const r = uno('UPDATE cuenta SET rev=rev+1 WHERE id=? RETURNING rev', e.cuenta).rev; hace('UPDATE objeto SET cuenta=?, rev=? WHERE cuenta=? AND tipo=? AND uid=?', e.cuenta, r, otra, o.tipo, o.uid);
     }
     hace('UPDATE OR IGNORE archivo SET cuenta=? WHERE cuenta=?', e.cuenta, otra); hace('UPDATE OR IGNORE suelto SET cuenta=? WHERE cuenta=?', e.cuenta, otra); hace('UPDATE google SET cuenta=? WHERE cuenta=?', e.cuenta, otra);
+    // El rastro, sólo si en ésta también se aceptó: si no, se borra con la otra cuenta.
+    if (uno('SELECT rastro FROM cuenta WHERE id=?', e.cuenta).rastro) hace('UPDATE OR IGNORE rastro SET cuenta=? WHERE cuenta=?', e.cuenta, otra);
     // Los celus de la otra bajan todo de nuevo: sus números de cambio eran de la cuenta vieja.
     hace('UPDATE equipo SET cuenta=? WHERE cuenta=?', e.cuenta, otra); hace('DELETE FROM cuenta WHERE id=?', otra);
   });
@@ -60,4 +63,8 @@ export function desvincular(e, sub) {
 }
 export const sacarEquipo = (e, id) => hace('DELETE FROM equipo WHERE id=? AND cuenta=?', id, e.cuenta);
 export const compartir = (e, si) => junto(() => { hace('UPDATE cuenta SET comparte=? WHERE id=?', si ? 1 : 0, e.cuenta); if (!si) { hace("DELETE FROM archivo WHERE cuenta=? AND que='registro'", e.cuenta); hace('DELETE FROM suelto WHERE cuenta=?', e.cuenta); } });
+/** Sincronizar el rastro es aparte de sincronizar los viajes y de compartir los registros. Al apagarlo se borra de acá; en cada celu queda el suyo. */
+export const ponerRastro = (e, si) => junto(() => { hace('UPDATE cuenta SET rastro=? WHERE id=?', si ? 1 : 0, e.cuenta); if (!si) hace('DELETE FROM rastro WHERE cuenta=?', e.cuenta); });
+/** Lo borra de acá y, cuando se enteren, de todos los celus. */
+export const olvidarRastro = (e) => junto(() => { hace('UPDATE cuenta SET rastroDesde=? WHERE id=?', Date.now(), e.cuenta); hace('DELETE FROM rastro WHERE cuenta=?', e.cuenta); });
 export const borrarCuenta = (e) => hace('DELETE FROM cuenta WHERE id=?', e.cuenta);

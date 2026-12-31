@@ -32,7 +32,7 @@ class NubeTest {
     private fun obj(tipo: String, uid: String, d: JSONObject?, t: Long = System.currentTimeMillis()) = JSONObject().put("tipo", tipo).put("uid", uid).put("cambiado", t).apply { if (d == null) put("borrado", true) else put("datos", d) }
     private fun uid(k: Int) = "$k".padStart(24, '0')
     private fun viaje(auto: Long, ini: Long, fin: Long, km: Double = 10.0) = n.base.abrirViaje(auto, ini, false).also { id -> n.base.guardarPuntos(id, List(50) { Punto(ini + it * (fin - ini) / 49, -31.4 + it * 0.002, -64.2, 40.0, 400.0, 60.0, 0.0, 0.0) }); n.base.actualizarViaje(id, ContentValues().apply { put("fin", fin); put("km", km); put("litros", 1.2); put("origen", "OBD") }) }
-    private fun borrarTodo() = en { n.base.writableDatabase.run { execSQL("UPDATE sinc SET aplica=1"); for (t in listOf("viaje", "carga", "andado", "huella", "auto", "tacho")) execSQL("DELETE FROM $t"); execSQL("UPDATE sinc SET aplica=0") } }
+    private fun borrarTodo() = en { n.base.writableDatabase.run { execSQL("UPDATE sinc SET aplica=1"); for (t in listOf("viaje", "carga", "andado", "huella", "auto", "tacho", "rastro", "vigilia", "ajeno")) execSQL("DELETE FROM $t"); execSQL("UPDATE sinc SET aplica=0") } }
 
     @Before fun preparar() {
         dir = java.nio.file.Files.createTempDirectory("nube").toFile()
@@ -70,6 +70,23 @@ class NubeTest {
         Nube.ya(); en { }; en { }; val l = n.base.autos(); assertEquals(listOf("Etios", "Rampage"), l.map { it.nombre.trim().replaceFirstChar { c -> c.uppercase() } }.sorted()); val r = l.first { it.uid == uid(1) }; assertEquals(2.0, r.cilindrada!!, 0.0); assertEquals(2, n.base.viajes(r.id).size); assertEquals(r.id, n.auto!!.id.let { x -> if (x == l.first { it.nombre == "Etios" }.id) r.id else x })
         val q = n.base.viajes(r.id).first { it["uid"] == uid(2) }; assertEquals(2, n.base.puntos(q["id"] as Long).size); assertNull(n.base.puntos(q["id"] as Long)[1].vel)
         Nube.ya(); assertEquals("el otro celu se entera", 1, suyo().getJSONArray("cambios").let { c -> (0 until c.length()).map { c.getJSONObject(it) } }.count { it.getString("tipo") == "auto" && it.getBoolean("borrado") })
+    }
+
+    private fun gz(s: String) = java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(s.toByteArray()) } }.toByteArray()
+    @Test fun `el rastro va a los otros celus sólo si se acepta aparte, y borrarlo lo borra de todos`() {
+        val d = T / Rastro.DIA
+        fun suyos(desde: Long = 0) = pide("/api/rastro/bajar", JSONObject().put("desde", desde)).getJSONArray("dias")
+        fun texto(l: JSONArray, i: Int) = String(java.util.zip.GZIPInputStream(android.util.Base64.decode(l.getJSONObject(i).getString("datos"), 0).inputStream()).readBytes())
+        for (i in 0..20) n.base.pisar(Pisada(T + i * 10_000, -31.4 + i * 0.0002, -64.2, 7.0, 8.0)); n.base.vigilar(Vigilia(T - Rastro.DIA, T + 300_000, "cerrada"))
+        entrar(); otro = entraOtro(); assertFalse(Nube.rastro); assertEquals("con cuenta, pero sin aceptarlo, no sale", 0, suyos().length())
+        Nube.ponerRastro(true); Nube.ya(); assertTrue(Nube.rastro); val l = suyos(); assertEquals("los dos días que abarca", 2, l.length()); assertEquals(d, l.getJSONObject(1).getLong("dia")); val x = texto(l, 1).lines(); assertEquals(21, x.count { it.startsWith("p,") }); assertEquals("sigue", x.single { it.startsWith("v,") }.split(',')[3]); assertTrue(texto(l, 0).startsWith("v,${T - Rastro.DIA},${d * Rastro.DIA - 1},cerrada"))
+        // El otro celu vio lo que éste no: un rato que faltaba deja de faltar, y desde acá se arma ese trayecto.
+        n.base.vigilar(Vigilia(T + H, T + H + 60_000, "cerrada")); n.base.pisar(Pisada(T + H, -31.428, -64.2, 0.0, 8.0)); assertEquals(1, Rastro.huecos(n.base, T, T + 2 * H).size)
+        pide("/api/rastro/$d", gz("v,${T + 200_000},${T + H},primera\n" + (0..40).joinToString("\n") { "p,${T + 600_000 + it * 10_000},${-31.42 - it * 0.0002},-64.2,7.5,9" }), m = "PUT"); Nube.ya()
+        assertTrue(Rastro.huecos(n.base, T, T + 2 * H).isEmpty()); var id: Long? = null; n.armar(T + 400_000, T + H - 60_000, null, Modo.PIE) { id = it }; en { }; assertEquals("PIE", n.base.viaje(id!!)!!["modo"]); assertEquals(0.89, n.base.viaje(id!!)!!["km"] as Double, 0.08)
+        // Borrado desde el otro: se va de acá.
+        pide("/api/rastro/olvidar", JSONObject()); Nube.ya(); assertEquals(0L, n.base.cuantoRastro().first); assertTrue(n.base.ajenos(0, Long.MAX_VALUE).isEmpty()); assertEquals("el trayecto queda", 1, n.base.viajes(null).size)
+        n.base.pisar(Pisada(System.currentTimeMillis() + 1000, -31.4, -64.2, 0.0, 8.0)); Nube.ya(); assertTrue(suyos().length() > 0); Nube.ponerRastro(false); assertEquals("apagado, se borra del servidor", 0, suyos().length()); assertEquals("y queda en el celu", 1L, n.base.cuantoRastro().first)
     }
 
     @Test fun `dos viajes a la vez los resuelve la persona`() {

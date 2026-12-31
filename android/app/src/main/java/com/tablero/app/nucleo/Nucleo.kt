@@ -473,13 +473,13 @@ object Nucleo {
         val (van, desde) = Rastro.buscar(base.rastro(ajustes.repasado, a)); ajustes.repasado = maxOf(ajustes.repasado, desde ?: 0, a - 12 * 3600_000L)
         for (x in van) {
             val i = x.ps.first().t; val f = x.ps.last().t; if (!(if (x.modo == Modo.VEHICULO) ajustes.iniciarMov else ajustes.iniciarPie) || base.tramos(i, f).isNotEmpty()) continue
-            android.util.Log.i("Nucleo", "Un trayecto que no se había notado"); guardarTrayecto(x.ps.map { it.punto() }, x.modo); base.borrarRastro(i + 1, f - 1)
+            android.util.Log.i("Nucleo", "Un trayecto que no se había notado"); guardarTrayecto(x.ps.map { it.punto() }, x.modo); base.borrarRastro(i + 1, f - 1); Nube.cambioRastro(i, f)
         }
     }
     /** La persona dice que en ese rato hubo un trayecto. Devuelve el viaje, o null si el rastro no alcanza. */
     fun armar(a: Long, b: Long, cual: Long?, modo: Modo, dice: (Long?) -> Unit) = h.post {
-        val ps = Rastro.movido(base.rastro(a, b)); val id = if (ps.isEmpty() || base.tramos(ps.first().t, ps.last().t).isNotEmpty()) null else guardarTrayecto(ps.map { it.punto() }, modo)
-        if (id != null) { base.borrarRastro(ps.first().t + 1, ps.last().t - 1); if (cual != null) cambiar(id, cual, modo) }; dice(id)
+        val (de, ps) = Rastro.mejor(base, a, b); val id = if (ps.isEmpty() || base.tramos(ps.first().t, ps.last().t).isNotEmpty()) null else guardarTrayecto(ps.map { it.punto() }, modo)
+        if (id != null) { if (de == null) { base.borrarRastro(ps.first().t + 1, ps.last().t - 1); Nube.cambioRastro(ps.first().t, ps.last().t) }; if (cual != null) cambiar(id, cual, modo) }; dice(id)
     }
     private fun guardarTrayecto(ps: List<Punto>, m: Modo, minimo: Double = 0.0): Long? {
         val v = Viaje(base.abrirViaje(null, ps[0].t, false), ps[0].t, null, false, Origen.MOVIMIENTO, m); medir(v, ps); if (v.km < minimo) { base.borrarViaje(v.id); return null }

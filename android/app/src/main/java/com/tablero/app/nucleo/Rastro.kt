@@ -12,14 +12,29 @@ class Hueco(val desde: Long, val hasta: Long, val por: String, val de: Pisada?, 
 
 /**
  * El rastro: dónde estuvo el celu fuera de los trayectos. Se guarda siempre y no depende de que la app se dé cuenta de
- * nada: si no notó un trayecto (o lo descartó por corto), se arma después con esto. Queda sólo en este celu.
+ * nada: si no notó un trayecto (o lo descartó por corto), se arma después con esto. Queda en este celu, y va a los otros
+ * de la cuenta sólo si la persona lo aceptó aparte ([Nube.rastro]).
  */
 object Rastro {
     /** Quieto, igual deja una marca cada tanto: así se sabe que estaba ahí, y no que faltan datos. */
     const val MARCA = 5 * 60_000L
     /** Más tiempo que esto sin una marca, y la app no estaba. Dormido, el celu la despierta cada 10 a 15 minutos. */
     const val DORMIDA = 20 * 60_000L
+    const val DIA = 24 * 3600_000L
     private const val LUGAR = 60.0
+
+    /** Lo de otro celu de la cuenta. */
+    class Otro(val de: String, val vigilias: List<Vigilia>, val ps: List<Pisada>)
+    fun leer(de: String, dias: List<ByteArray>): Otro {
+        val v = ArrayList<Vigilia>(); val p = ArrayList<Pisada>()
+        for (d in dias) runCatching { java.util.zip.GZIPInputStream(d.inputStream()).bufferedReader().readLines() }.getOrDefault(emptyList()).forEach { l -> val x = l.split(','); runCatching { if (x[0] == "v") v += Vigilia(x[1].toLong(), x[2].toLong(), x[3]) else if (x[0] == "p") p += Pisada(x[1].toLong(), x[2].toDouble(), x[3].toDouble(), x[4].toDoubleOrNull(), x[5].toDoubleOrNull()) } }
+        return Otro(de, v, p)
+    }
+    private fun otros(b: Base, desde: Long, hasta: Long) = b.ajenos(desde / DIA - 1, hasta / DIA + 1).map { (de, d) -> leer(de, d) }
+    /** El celu que mejor vio lo que se movió en ese rato: éste (null) u otro de la cuenta. */
+    fun mejor(b: Base, desde: Long, hasta: Long): Triple<String?, List<Pisada>, Int> = (listOf(null to b.rastro(desde, hasta)) + otros(b, desde, hasta).map { o -> o.de to o.ps.filter { it.t in desde..hasta } }).map { (de, l) -> Triple(de, movido(l), l.size) }.sortedWith(compareByDescending<Triple<String?, List<Pisada>, Int>> { largo(it.second) }.thenByDescending { it.third }).first()
+    /** Con que uno de los celus estuviera despierto, se sabe. */
+    private fun unir(l: List<Vigilia>): List<Vigilia> { val r = ArrayList<Vigilia>(); for (v in l.sortedBy { it.desde }) { val u = r.lastOrNull(); if (u != null && v.desde <= u.hasta + 60_000) r[r.size - 1] = Vigilia(u.desde, maxOf(u.hasta, v.hasta), u.por) else r += v }; return r }
     /** Para armarlo solo tiene que haber ido a algún lado. En metros, sin las puntas: de verdad son unos 130. */
     private const val LEJOS = 90.0; private const val LARGO = 90.0
     private const val CORTE = 3 * 60_000L
@@ -56,16 +71,18 @@ object Rastro {
      * la cuenta no falta. De antes de que se anotara no se dice nada.
      */
     fun huecos(b: Base, desde: Long, hasta: Long): List<Hueco> {
-        val viajes = b.tramos(desde - 24 * 3600_000L, hasta).sortedBy { it.first }; val r = ArrayList<Hueco>()
+        val viajes = b.tramos(desde - 24 * 3600_000L, hasta).sortedBy { it.first }; val r = ArrayList<Hueco>(); val otros = otros(b, desde, hasta)
+        fun antes(t: Long) = (otros.mapNotNull { o -> o.ps.lastOrNull { it.t <= t } } + listOfNotNull(b.lugarAntes(t))).maxByOrNull { it.t }
+        fun despues(t: Long) = (otros.mapNotNull { o -> o.ps.firstOrNull { it.t >= t } } + listOfNotNull(b.lugarDespues(t))).minByOrNull { it.t }
         fun ver(x: Long, y: Long, por: String, minimo: Long) {
             var a = maxOf(x, desde); var z = minOf(y, hasta)
             for ((i, f) in viajes) { if (i <= a + 60_000 && f > a) a = minOf(f, z); if (f >= z - 60_000 && i < z) z = maxOf(i, a) }
             if (z - a < minimo || viajes.sumOf { (i, f) -> (minOf(f, z) - maxOf(i, a)).coerceAtLeast(0) } > (z - a) * 0.6) return
-            val h = Hueco(a, z, por, b.lugarAntes(a + 1000), b.lugarDespues(z - 1000)?.takeIf { it.t < z + DORMIDA }); if ((h.metros ?: 0.0) >= ReglasViaje.SALIO || z - a >= DORMIDA) r += h
+            val h = Hueco(a, z, por, antes(a + 1000), despues(z - 1000)?.takeIf { it.t < z + DORMIDA }); if ((h.metros ?: 0.0) >= ReglasViaje.SALIO || z - a >= DORMIDA) r += h
         }
-        for ((x, y) in b.vigilias(desde, hasta).zipWithNext()) ver(x.hasta, y.desde, y.por, 2 * 60_000)
+        for ((x, y) in unir(b.vigilias(desde, hasta) + otros.flatMap { it.vigilias }).zipWithNext()) ver(x.hasta, y.desde, y.por, 2 * 60_000)
         // Despierta, pero sin ubicación: apagada, o sin señal.
-        val ps = b.rastro(desde, hasta)
+        val ps = (b.rastro(desde, hasta) + otros.flatMap { o -> o.ps.filter { it.t in desde..hasta } }).sortedBy { it.t }
         for ((x, y) in ps.zipWithNext()) if (y.t - x.t >= DORMIDA && m(x, y) >= ReglasViaje.SALIO && r.none { it.desde < y.t && it.hasta > x.t }) ver(x.t, y.t, "ubicacion", DORMIDA)
         return r.sortedBy { it.desde }
     }

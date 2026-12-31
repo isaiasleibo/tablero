@@ -31,10 +31,12 @@
 ## El rastro y los ratos sin datos (4.5.0)
 
 - Pedido de Isaías (31/12/2026): la app es un reemplazo de las rutas de Google Maps y **tiene que estar grabando siempre**. Lo que falta tiene que notarse.
-- **`rastro`** (tabla, `Rastro.kt`): cada ubicación de `Rastreo` fuera de un trayecto, si se movió 15 m o pasaron 5 minutos. También van ahí los puntos de un viaje descartado por corto y lo que se recorta del final. No se sincroniza ni va en el registro; se borra en Ajustes.
+- **`rastro`** (tabla, `Rastro.kt`): cada ubicación de `Rastreo` fuera de un trayecto, si se movió 15 m o pasaron 5 minutos. También van ahí los puntos de un viaje descartado por corto y lo que se recorta del final. No va en el registro; se borra en Ajustes.
 - **`Nucleo.repasar`**, con cada alarma y al abrir: busca en el rastro lo que hubo entre una parada y otra (unos 130 m, con velocidad) y arma el trayecto que no se notó. Cada rato se mira una sola vez (`Ajustes.repasado`): si la persona borra uno o lo frena a mano, no vuelve.
 - **Tocar una parada del día** muestra si el rastro dice que se movió, y deja armar el trayecto a mano (`Nucleo.armar`). Con un agujero en el medio no se arma solo: no se inventa por dónde fue.
 - **`vigilia`**: de qué hora a qué hora la app estuvo despierta y qué había pasado antes (`cerrada`, `dormida`, `celu`, `pausada`, `actualizada`). Con eso, `Rastro.huecos` dice los ratos sin datos: si se movió 150 m, o si fueron más de 20 minutos. Lo que grabó otro celu no falta. En el día se ven grises, y en el mapa, con una línea de puntos. El panel no los tiene.
+- **Sincronizar el rastro es una llave aparte** (4.6.0, `cuenta.rastro`), apagada de fábrica y distinta de tener cuenta y de compartir los registros. Isaías la pidió prendida para su cuenta y la de su papá. Va un día por vez y por celu (tabla `rastro` del servidor, `PUT /api/rastro/<día>`), y en los otros queda en `ajeno`. **El panel no lo muestra nunca**, aunque la cuenta comparta.
+- Con varios celus, falta un rato sólo si ninguno estaba despierto, y una parada se arma con el que mejor vio el movimiento (`Rastro.mejor`). Borrarlo lo borra del servidor y de todos (`rastroDesde`). Apagarlo lo borra del servidor y queda en cada celu.
 - **`pila`**: la batería cada 10 minutos y en qué andaba la app. Va en el registro, `[batería]`, con `[despierta]`: sólo horas, ningún lugar.
 
 ## Un OBD2 por auto (4.2.0)

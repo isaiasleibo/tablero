@@ -1,6 +1,7 @@
 package com.tablero.app.datos
 
 import com.tablero.app.nucleo.Pisada
+import com.tablero.app.nucleo.Rastro
 import com.tablero.app.nucleo.Vigilia
 import android.content.ContentValues
 import android.content.Context
@@ -24,7 +25,7 @@ class Punto(
 )
 
 /** Todo queda acá, en el celu. No hay ninguna copia afuera. */
-class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db", null, 7) {
+class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db", null, 8) {
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true); db.enableWriteAheadLogging() }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -39,7 +40,7 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
         // Lo andado por minuto, se guarde o no como viaje: sin esto, los viajes cortos faltarían en el consumo.
         db.execSQL("CREATE TABLE andado(auto INTEGER REFERENCES auto(id) ON DELETE CASCADE, t INTEGER NOT NULL, km REAL, kmObd REAL, litrosObd REAL)")
         db.execSQL("CREATE INDEX andado_auto ON andado(auto, t)")
-        cuatro(db); cinco(db); seis(db); siete(db)
+        cuatro(db); cinco(db); seis(db); siete(db); ocho(db)
     }
 
     /**
@@ -74,6 +75,7 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
         if (a < 5) cinco(db)
         if (a < 6) seis(db)
         if (a < 7) siete(db)
+        if (a < 8) ocho(db)
     }
     /** La versión 7: el rastro de afuera de los trayectos, los ratos en que la app estuvo despierta, y la batería. Son de este celu: no se sincronizan. */
     private fun siete(db: SQLiteDatabase) {
@@ -81,6 +83,19 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
         db.execSQL("CREATE TABLE vigilia(desde INTEGER PRIMARY KEY, hasta INTEGER NOT NULL, por TEXT NOT NULL)")
         db.execSQL("CREATE TABLE pila(t INTEGER PRIMARY KEY, nivel INTEGER, carga INTEGER, que TEXT)")
     }
+    /** La versión 8: el rastro de los otros celus de la cuenta, un día por renglón, tal como llegó. */
+    private fun ocho(db: SQLiteDatabase) = db.execSQL("CREATE TABLE ajeno(de TEXT NOT NULL, dia INTEGER NOT NULL, nombre TEXT, datos BLOB NOT NULL, PRIMARY KEY(de, dia))")
+    /** Lo que dejó este celu en un día, para mandar. Una vigilia que sigue de un día al otro se corta en la medianoche. */
+    fun diaDeRastro(d: Long): String {
+        val a = d * Rastro.DIA; val b = a + Rastro.DIA - 1
+        return (readableDatabase.rawQuery("SELECT * FROM vigilia WHERE hasta>=$a AND desde<=$b ORDER BY desde", null).lista { "v,${maxOf(a, it.l("desde")!!)},${minOf(b, it.l("hasta")!!)},${if (it.l("desde")!! < a) "sigue" else it.s("por")}" } +
+            rastro(a, b).map { "p,${it.t},${it.lat},${it.lon},${it.vel ?: ""},${it.precision ?: ""}" }).joinToString("\n")
+    }
+    /** Los días en que hay algo, desde ése. */
+    fun diasConRastro(desde: Long): List<Long> = readableDatabase.rawQuery("SELECT DISTINCT d FROM (SELECT t/${Rastro.DIA} d FROM rastro WHERE t>=$desde UNION SELECT desde/${Rastro.DIA} FROM vigilia WHERE hasta>=$desde UNION SELECT hasta/${Rastro.DIA} FROM vigilia WHERE hasta>=$desde) ORDER BY d", null).lista { it.getLong(0) }
+    fun ponerAjeno(de: String, dia: Long, nombre: String, datos: ByteArray) = writableDatabase.insertWithOnConflict("ajeno", null, ContentValues().apply { put("de", de); put("dia", dia); put("nombre", nombre); put("datos", datos) }, SQLiteDatabase.CONFLICT_REPLACE)
+    fun ajenos(a: Long, b: Long): Map<String, List<ByteArray>> = readableDatabase.rawQuery("SELECT de, datos FROM ajeno WHERE dia BETWEEN $a AND $b ORDER BY dia", null).lista { it.s("de")!! to it.getBlob(1) }.groupBy({ it.first }) { it.second }
+    fun borrarAjenos() = writableDatabase.delete("ajeno", null, null)
     private fun pisada(c: Cursor) = Pisada(c.l("t")!!, c.d("lat")!!, c.d("lon")!!, c.d("vel"), c.d("precision"))
     fun pisar(p: Pisada) = writableDatabase.insertWithOnConflict("rastro", null, ContentValues().apply { put("t", p.t); put("lat", p.lat); put("lon", p.lon); put("vel", p.vel); put("precision", p.precision) }, SQLiteDatabase.CONFLICT_IGNORE)
     fun rastro(a: Long, b: Long): List<Pisada> = readableDatabase.rawQuery("SELECT * FROM rastro WHERE t BETWEEN $a AND $b ORDER BY t", null).lista(::pisada)

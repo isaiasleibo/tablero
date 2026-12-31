@@ -5,6 +5,7 @@ import { Velo, val } from './Inicio.jsx';
 import { CualAuto, SIN_AUTO, aPie, conQue, contar, grupoDe, gruposDe, iconoDe, nombresDe, usarAutos } from './autos.jsx';
 import { MasDatos } from './Detalle.jsx';
 import { dia, duracion, hora, num, plata, reloj } from './lib/formato.js';
+import { partes } from './lib/dia.js';
 import { MINIMO, PAUSA, Pelicula, acercar, ventana } from './lib/pelicula.js';
 import { tablero } from './lib/puente.js';
 
@@ -66,11 +67,11 @@ function UnDia({ d, vs, varios }) {
 
 const AIRE3 = { lados: 44, arriba: 112, abajo: 118 };
 /** El mapa arriba, que se funde con el fondo, y todo lo demás abajo. Lo usan el día y el viaje suelto. */
-function ConMapa({ k, viajes, titulo, detalle, alRepetir, acciones, ahora, children }) {
+function ConMapa({ k, viajes, titulo, detalle, alRepetir, acciones, ahora, huecos, children }) {
   const a = usarAndar(), m = useRef(null), tramos = useMemo(() => viajes?.map((x) => x.puntos.filter((p) => p[1] != null && p[2] != null).map((p) => [p[1], p[2]])).filter((t) => t.length >= 2), [viajes]);
   const bajar = useMemo(() => (y) => { if (m.current) m.current.style.transform = `translateY(${y * 0.35}px)`; }, []);
   return <div className="llena con-mapa"><Rollo alto="124px" tapa="56px" desde={200} alBajar={bajar}>
-    <div className="mapa-arriba"><div className="llena" ref={m}>{tramos && <MapaRecorrido key={ahora ? k : 'mapa'} ahora={ahora} clave={k} tramos={tramos} aire={AIRE3} paradas={lugares(viajes.map((x) => x.viaje))} />}</div><Velo /><div className="txt"><h1>{titulo}</h1>{detalle && <Explica>{detalle}</Explica>}</div></div>
+    <div className="mapa-arriba"><div className="llena" ref={m}>{tramos && <MapaRecorrido key={ahora ? k : 'mapa'} ahora={ahora} clave={k} tramos={tramos} aire={AIRE3} paradas={lugares(viajes.map((x) => x.viaje))} huecos={huecos} />}</div><Velo /><div className="txt"><h1>{titulo}</h1>{detalle && <Explica>{detalle}</Explica>}</div></div>
     <div className="adentro">{alRepetir && <Boton icono="play" onClick={alRepetir}>Ver recorrido</Boton>}{children}</div>
   </Rollo><div className="flotan"><Redonda icono="antes" d="Volver" onClick={a.volver} />{acciones}</div></div>;
 }
@@ -81,28 +82,44 @@ function Gasto({ litros, km, costo: c, medido, detalle }) {
 /** El día entero: los viajes uno atrás del otro y, entre uno y otro, la parada, con lo que duró. */
 export function ElDia({ ids: pedidos, hoy, f }) {
   // El de hoy sigue: si termina el viaje en marcha, o empieza otro, se suma.
-  const a = usarAndar(), van = usarPedido(async () => { const ids = hoy ? (await tablero.viajes({})).viajes.filter((v) => dia(v.inicio) === 'Hoy').map((v) => v.id) : pedidos; return ids.length ? (await tablero.dia({ ids, tope: 1000 })).viajes : []; }, [pedidos, hoy, a.cambios, !f?.viaje]);
+  const a = usarAndar(), [rato, ponRato] = useState(null), pedido = usarPedido(async () => { const ids = hoy ? (await tablero.viajes({})).viajes.filter((v) => dia(v.inicio) === 'Hoy').map((v) => v.id) : pedidos; if (!ids.length) return { viajes: [] }; const { viajes } = await tablero.dia({ ids, tope: 1000 }), [i, z] = extremos(viajes);
+    return { viajes, huecos: (await tablero.huecos({ desde: i, hasta: z })).huecos ?? [] }; }, [pedidos, hoy, a.cambios, !f?.viaje]), van = pedido?.viajes, huecos = pedido?.huecos ?? [];
   // Se borró el último viaje del día: no queda nada que mostrar.
   useEffect(() => { if (van?.length === 0 && !(hoy && f?.viaje)) a.volver(); }, [van]);
   const va = hoy && van ? enCurso(f) : null, hechos = van?.map((x) => x.viaje) ?? [], ids = hechos.map((v) => v.id), vs = va ? [...hechos, va] : hechos, sirve = useMemo(() => van && new Pelicula(van).sirve, [van]), r = usarVisto(!van);
   // El promedio y la máxima son de los vehículos: con una caminata en el medio no dirían nada.
-  const rodando = vs.filter((v) => !aPie(v)), pie = vs.filter(aPie), de = rodando.length ? rodando : vs, propios = rodando.filter((v) => !v.vivo && (v.auto != null || v.litros != null)), con = propios.filter((v) => v.litros != null), mov = suma(de, (v) => v.segMov), km = suma(vs, (v) => v.km), entre = vs.slice(1).map((v, i) => Math.max(0, v.inicio - vs[i].fin)), max = Math.max(...de.map((v) => v.velMax ?? -1));
-  return <ConMapa k={clave(hechos)} viajes={van} ahora={hoy ? { aca: donde(f), traza: va?.traza ?? [] } : undefined} titulo={vs[0] ? dia(vs[0].inicio) : ''} detalle={vs[0] ? va ? `Desde las ${hora(vs[0].inicio)}, y seguís en viaje` : `${hora(vs[0].inicio)} a ${hora(vs.at(-1).fin)}` : ''} alRepetir={sirve ? () => a.abrir('repetir', { ids }) : null}>
+  const rodando = vs.filter((v) => !aPie(v)), pie = vs.filter(aPie), de = rodando.length ? rodando : vs, propios = rodando.filter((v) => !v.vivo && (v.auto != null || v.litros != null)), con = propios.filter((v) => v.litros != null), mov = suma(de, (v) => v.segMov), km = suma(vs, (v) => v.km), entre = vs.slice(1).map((v, i) => Math.max(0, v.inicio - vs[i].fin - suma(huecos.filter((h) => h.desde < v.inicio && h.hasta > vs[i].fin), (h) => Math.min(h.hasta, v.inicio) - Math.max(h.desde, vs[i].fin)))), lineas = useMemo(() => (pedido?.huecos ?? []).filter((h) => h.metros >= 150).map((h) => [h.de, h.a]), [pedido]), max = Math.max(...de.map((v) => v.velMax ?? -1));
+  return <><ConMapa k={clave(hechos)} viajes={van} huecos={lineas} ahora={hoy ? { aca: donde(f), traza: va?.traza ?? [] } : undefined} titulo={vs[0] ? dia(vs[0].inicio) : ''} detalle={vs[0] ? va ? `Desde las ${hora(vs[0].inicio)}, y seguís en viaje` : `${hora(vs[0].inicio)} a ${hora(vs.at(-1).fin)}` : ''} alRepetir={sirve ? () => a.abrir('repetir', { ids }) : null}>
     {vs.length > 0 && <>
       <Bloque linea={false}><Datos tam={24} l={[['Distancia', <Contando v={km} dec={1} />, 'km'], [pie.length ? 'En marcha' : 'Manejando', duracion(suma(vs, (v) => v.fin - v.inicio - quieto(v)))], ['Paradas', String(cuantasParadas(vs))], ['Parado', cuantasParadas(vs) === 0 ? '--' : duracion(suma(entre, (x) => x) + suma(vs, quieto))], ...(pie.length && rodando.length ? [['En vehículo', num(suma(rodando, (v) => v.km), 1), 'km'], ['A pie o en bici', num(suma(pie, (v) => v.km), 1), 'km']] : []), ['Promedio', num(mov > 0 ? (suma(de, (v) => v.km) / mov) * 3600 : null, rodando.length ? 0 : 1), 'km/h'], ['Máxima', num(max < 0 ? null : max), 'km/h']]} /></Bloque>
       {propios.length > 0 && <Gasto litros={con.length ? suma(con, (v) => v.litros) : null} km={suma(con, (v) => v.km)} costo={conPrecio(con) ? suma(con, costo) : null} medido={con.length > 0 && con.every((v) => v.medido)} detalle={con.length && con.length < propios.length ? `Falta el consumo de ${propios.length - con.length} de los ${propios.length} viajes.` : ''} />}
-      <div ref={r}><h2 className="t-titulo" style={{ paddingBottom: 8 }}>{vs.length === 1 ? 'El trayecto' : 'Los trayectos'}</h2>{vs.map((v, i) => [
-        <Etapa key={v.id} i={i * 2} h={hora(v.inicio)} icono={iconoDe(v)} t={`${num(v.km, 1)} km${v.vivo ? ', en curso' : ''}`} d={`${duracion(v.fin - v.inicio)}${l100(v) != null ? `, ${num(l100(v), 1)} L/100` : ''}${v.simulado ? ', de prueba' : ''}. ${v.auto == null && !aPie(v) ? 'No identificado' : conQue(v)}`} primera={i === 0} ultima={i === vs.length - 1 && !v.paradas?.length} vivo={v.vivo} onClick={() => (v.vivo ? a.ir(0) : a.abrir('viaje', { id: v.id }))} />,
+      <div ref={r}><h2 className="t-titulo" style={{ paddingBottom: 8 }}>{vs.length === 1 ? 'El trayecto' : 'Los trayectos'}</h2>{vs[0] && huecos.filter((h) => h.hasta <= vs[0].inicio).map((h) => <SinDatos key={h.desde} h={h} i={0} />)}{vs.map((v, i) => [
+        <Etapa key={v.id} i={i * 2} h={hora(v.inicio)} icono={iconoDe(v)} t={`${num(v.km, 1)} km${v.vivo ? ', en curso' : ''}`} d={`${duracion(v.fin - v.inicio)}${l100(v) != null ? `, ${num(l100(v), 1)} L/100` : ''}${v.simulado ? ', de prueba' : ''}. ${v.auto == null && !aPie(v) ? 'No identificado' : conQue(v)}`} primera={i === 0} ultima={i === vs.length - 1 && !v.paradas?.length && !huecos.some((h) => h.desde >= v.fin)} vivo={v.vivo} onClick={() => (v.vivo ? a.ir(0) : a.abrir('viaje', { id: v.id }))} />,
         // Las de adentro del viaje van con él.
         ...(v.paradas ?? []).map((p) => <Etapa key={p.desde} i={i * 2 + 0.5} h={hora(p.desde)} t="Parada" d={duracion(p.hasta - p.desde)} adentro ultima={i === vs.length - 1 && p === v.paradas.at(-1)} />),
-        vs[i + 1] && <Etapa key={`p${v.id}`} i={i * 2 + 1} h={hora(v.fin)} t="Parada" d={duracion(entre[i])} />])}</div>
+        ...(vs[i + 1] || huecos.some((h) => h.desde >= v.fin) ? partes(v.fin, vs[i + 1]?.inicio, huecos) : []).map((x) => (x.por ? <SinDatos key={x.desde} h={x} i={i * 2 + 1} /> : <Etapa key={`p${x.desde}`} i={i * 2 + 1} h={hora(x.desde)} t="Parada" d={duracion(x.hasta - x.desde)} toca={a.panel ? undefined : () => ponRato(x)} />))])}</div>
     </>}
-  </ConMapa>;
+  </ConMapa>{rato && <Rato r={rato} alCerrar={() => ponRato(null)} />}</>;
+}
+const DIA = 86_400_000;
+/** Desde la medianoche en que empezó el primero hasta la que sigue. */
+const extremos = (l) => { const d = new Date(Math.min(...l.map((x) => x.viaje.inicio))); d.setHours(0, 0, 0, 0); return [+d, Math.max(+d + DIA, ...l.map((x) => x.viaje.fin))]; };
+const POR = { cerrada: 'Android cerró la app', dormida: 'Android durmió la app', celu: 'El celu estuvo apagado', pausada: 'La grabación estaba apagada', actualizada: 'La app se estaba actualizando', ubicacion: 'No había ubicación' };
+/** Un rato que no se grabó: se dice, en vez de hacer de cuenta que estuvo parado. */
+function SinDatos({ h, i }) {
+  const a = usarAndar(), m = h.metros >= 150 ? `. Apareciste a ${h.metros >= 1000 ? `${num(h.metros / 1000, 1)} km` : `${num(Math.round(h.metros / 10) * 10)} m`}` : '';
+  return <Etapa i={i} h={hora(h.desde)} falta t={`Sin datos, ${duracion(h.hasta - h.desde)}`} d={`${POR[h.por] ?? 'No se grabó'}${m}`} toca={!a.panel && ['cerrada', 'dormida', 'ubicacion'].includes(h.por) ? () => a.abrir('permisos') : undefined} />;
+}
+/** Tocando una parada: si el rastro dice que en realidad se movió, se puede armar el trayecto que faltó. */
+function Rato({ r, alCerrar }) {
+  const a = usarAndar(), autos = usarAutos(), x = usarPedido(() => tablero.rato(r), [r]), t = useMemo(() => (x?.puntos?.length > 1 ? [x.puntos] : []), [x]); if (!x) return null; const hay = t.length > 0;
+  const armar = (auto, modo) => a.hacer(async () => { await tablero.armar({ ...r, auto, modo }); a.cambio(); a.avisar('Listo: quedó como un trayecto'); });
+  return <Hoja titulo={hay ? '¿Faltó un trayecto?' : 'Parada'} texto={hay ? `De ${hora(x.desde)} a ${hora(x.hasta)} te moviste unos ${x.metros >= 1000 ? `${num(x.metros / 1000, 1)} km` : `${num(Math.round(x.metros / 10) * 10)} m`}. Si fue un trayecto, elegí cómo.` : x.marcas ? `De ${hora(r.desde)} a ${hora(r.hasta)} no te moviste de ahí.` : 'De ese rato no hay un rastro guardado: se guarda desde la versión 4.5.0, y sólo en el celu que estaba con vos.'} alCerrar={alCerrar}>{(cerrar) => (hay ? <><div className="rato-mapa"><Dibujado tramos={t} aire={{ lados: 26 }} grosor={3.5} /></div>{[...autos.map((y) => [y.nombre, y.id, null, 'auto']), [SIN_AUTO, null, null, 'auto'], ['A pie', null, 'PIE', 'pie'], ['En bici', null, 'BICI', 'bici']].map(([n, auto, modo, ic]) => <Fila key={n + auto} nombre={n} icono={ic} onClick={() => cerrar(() => armar(auto, modo))} />)}</> : <Boton tipo="suave" onClick={() => cerrar()}>Cerrar</Boton>)}</Hoja>;
 }
 /** Un renglón del día: la misma línea turquesa del mapa, con las paradas en naranja. */
-function Etapa({ i, h, t, d, icono, vivo, primera, ultima, adentro, onClick }) {
-  const T = onClick ? 'button' : 'div';
-  return <T className={`etapa ${onClick ? 'viaje toca' : `parada ${adentro ? 'en-viaje' : ''}`} ${primera ? 'primera' : ''} ${ultima ? 'ultima' : ''} ${vivo ? 'ahora' : ''}`} style={{ '--i': i }} onClick={onClick}><span className="h">{h}</span><span className="via"><i />{!onClick && <b />}</span><span className="que">{onClick ? <><Icono n={icono} t={24} style={{ color: 'var(--gris)', flex: 'none' }} /><span className="crece"><span className="t-medio" style={{ display: 'block' }}>{t}</span><span className="explica">{d}</span></span><Icono n="despues" t={18} style={{ color: 'var(--borde)' }} /></> : <><span className="gris">{t}</span><span className="explica">{d}</span></>}</span></T>;
+function Etapa({ i, h, t, d, icono, vivo, primera, ultima, adentro, falta, toca, onClick }) {
+  const T = onClick || toca ? 'button' : 'div';
+  return <T className={`etapa ${onClick ? 'viaje toca' : `parada ${adentro ? 'en-viaje' : ''} ${falta ? 'sin-datos' : ''} ${toca ? 'toca' : ''}`} ${primera ? 'primera' : ''} ${ultima ? 'ultima' : ''} ${vivo ? 'ahora' : ''}`} style={{ '--i': i }} onClick={onClick ?? toca}><span className="h">{h}</span><span className="via"><i />{!onClick && <b />}</span><span className="que">{onClick ? <><Icono n={icono} t={24} style={{ color: 'var(--gris)', flex: 'none' }} /><span className="crece"><span className="t-medio" style={{ display: 'block' }}>{t}</span><span className="explica">{d}</span></span><Icono n="despues" t={18} style={{ color: 'var(--borde)' }} /></> : falta ? <span className="crece"><span className="gris" style={{ display: 'block' }}>{t}</span><span className="explica">{d}</span></span> : <><span className="gris">{t}</span><span className="explica">{d}</span></>}</span></T>;
 }
 
 export function UnViaje({ id }) {
@@ -202,7 +219,7 @@ const Perfil = memo(function Perfil({ p, T, ven, ponVen, anda, alCuadro, alMover
   // Al avanzar no se vuelve a armar: se mueve lo que hay.
   const hecho = useRef(null), palo = useRef(null), bolas = useRef([]), poner = (t) => { const f0 = (t - v0) / (v1 - v0), f = Math.min(1, Math.max(0, f0)), x = f * w, y = todo.y(p.en(t).alt); hecho.current.style.clipPath = `inset(0 ${((1 - f) * 100).toFixed(3)}% 0 0)`; caja.current.setAttribute('aria-valuenow', Math.round(t)); palo.current.style.display = f0 < -0.001 || f0 > 1.001 ? 'none' : ''; palo.current.setAttribute('transform', `translate(${x.toFixed(2)} 0)`); const [l, a, b] = palo.current.children; l.setAttribute('y1', y); a.setAttribute('cy', y); b.setAttribute('cy', y); d.cuando.forEach((c, i) => bolas.current[i]?.setAttribute('r', (3.5 + 2.5 * (1 - Math.min(1, Math.abs(f0 - c) / 0.03))).toFixed(2))); };
   useLayoutEffect(() => { alCuadro.current = poner; poner(T.current); });
-  const en = (e) => e.clientX - caja.current.getBoundingClientRect().left, ir = (x) => alMover(Math.trunc(v0 + (v1 - v0) * Math.min(1, Math.max(0, x / w))));
+  const en = (e) => e.clientX - caja.current.getBoundingClientRect().left, ir = (x) => { const t = Math.round(v0 + (v1 - v0) * Math.min(1, Math.max(0, x / w))); alMover(t >= p.dura - 1 ? p.dura : t); };
   const baja = (e) => {
     e.currentTarget.setPointerCapture(e.pointerId); const D = dedos.current, x = en(e);
     if (!D.size) g.current = { t: T.current, anda, uno: true };

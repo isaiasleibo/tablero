@@ -146,6 +146,10 @@ object Registro {
         appendLine("\n[auto conectado]\n${n.marcaAuto} ${n.modeloAuto} ${n.anioAuto} · conectado ${n.conectado} · emulador ${n.emulador}\nAndroid Auto ${runCatching { c.packageManager.getPackageInfo("com.google.android.projection.gearhead", 0).versionName }.getOrNull()} · interfaz ${if (n.ajustes.tactil) "táctil" else "de Android Auto"}")
         appendLine("Permisos: ${com.tablero.app.auto.Permisos.estado(c).joinToString { "${it.second} ${if (it.third) "sí" else "NO"}" }}")
         appendLine("\n[actividad]\n${if (Actividad.activa) "Android avisa" else "con el sensor de movimiento"}\n${Actividad.ultimos(c)}")
+        // Sin ningún lugar: sólo horas, para saber si el celu la cierra y cuánto gasta.
+        val f = SimpleDateFormat("dd/MM HH:mm", Locale.US); val desde = System.currentTimeMillis() - 48 * 3600_000L
+        appendLine("\n[despierta]"); n.base.vigilias(desde, Long.MAX_VALUE).takeLast(60).forEach { appendLine("${f.format(Date(it.desde))} a ${f.format(Date(it.hasta))} · ${it.por}") }
+        appendLine("\n[batería]"); n.base.pila(desde).forEach { appendLine("${f.format(Date(it["t"] as Long))} ${it["nivel"]} %${if (it["carga"] == 1L) " cargando" else ""} ${it["que"]}") }
         appendLine("\n[ajustes]"); n.ajustes.p.all.filterKeys { "obdEquipo" !in it && "obdNombre" !in it }.toSortedMap().forEach { (k, v) -> appendLine("$k = $v") }
     }
 }

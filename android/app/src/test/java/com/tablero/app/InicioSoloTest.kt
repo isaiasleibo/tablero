@@ -34,8 +34,8 @@ class InicioSoloTest {
 
     @Before fun preparar() {
         val c = ApplicationProvider.getApplicationContext<android.app.Application>(); n.iniciar(c); Thread.sleep(400); en { }; n.h.removeCallbacksAndMessages(null); n.pared = { hora }
-        en { n.ajustes.p.edit().clear().putBoolean("asistente", true).putString("obdEquipo", "wifi").commit(); if (n.viaje != null) poner("viaje", null); n.base.writableDatabase.execSQL("DELETE FROM viaje")
-            for ((k, v) in listOf("hueleObd" to 0L, "hueleGps" to 0L, "tOlio" to 0L, "andKm" to 0.0, "tMotor" to 0L, "tFrenado" to 0L, "tFrenadoPie" to 0L, "huelePie" to 0L, "tOlioPie" to 0L, "tVista" to 0L, "descanso" to Nucleo.DESCANSO, "andando" to null, "reposo" to null, "tReposo" to 0L, "salida" to ArrayList<Any>(), "previos" to ArrayList<Any>(), "camino" to ArrayDeque<Any>(), "sondaLibre" to true, "tPie" to 0L, "enVehiculo" to false, "proyectando" to false, "pendientes" to ArrayList<Any>(), "sueltoDesde" to 0L, "motor" to false, "paradoAMano" to false, "terminoSolo" to false)) poner(k, v); (leer("vistas") as MutableSet<*>).clear(); n.base.writableDatabase.execSQL("DELETE FROM auto"); n.base.writableDatabase.execSQL("DELETE FROM huella")
+        en { n.ajustes.p.edit().clear().putBoolean("asistente", true).putString("obdEquipo", "wifi").commit(); if (n.viaje != null) poner("viaje", null); for (x in listOf("viaje", "rastro", "vigilia", "pila")) n.base.writableDatabase.execSQL("DELETE FROM $x")
+            for ((k, v) in listOf("hueleObd" to 0L, "hueleGps" to 0L, "tOlio" to 0L, "andKm" to 0.0, "tMotor" to 0L, "tFrenado" to 0L, "tFrenadoPie" to 0L, "huelePie" to 0L, "tOlioPie" to 0L, "tVista" to 0L, "descanso" to Nucleo.DESCANSO, "andando" to null, "reposo" to null, "tReposo" to 0L, "salida" to ArrayList<Any>(), "previos" to ArrayList<Any>(), "camino" to ArrayDeque<Any>(), "sondaLibre" to true, "tPie" to 0L, "enVehiculo" to false, "proyectando" to false, "pendientes" to ArrayList<Any>(), "pisada" to null, "despierta" to null, "anotada" to 0L, "tPila" to 0L, "tLatir" to 0L, "sueltoDesde" to 0L, "motor" to false, "paradoAMano" to false, "terminoSolo" to false)) poner(k, v); (leer("vistas") as MutableSet<*>).clear(); n.base.writableDatabase.execSQL("DELETE FROM auto"); n.base.writableDatabase.execSQL("DELETE FROM huella")
             n.elegirAuto(n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage"); put("tanque", 55.0) })) }
         gps = 0.0; rpm = null; marcha = 0.0; for (f in Fuente.entries) n.datos.borrar(f)
     }
@@ -122,6 +122,34 @@ class InicioSoloTest {
         hace(Actividad.Que.QUIETO); vigila(1500, 0.0); val playa = hora; vigila(90, -3.5); assertEquals(auto, lat, 0.00001); vigila(40, 0.0); val sube = hora; vigila(40, 40.0)
         val v = n.viaje!!; assertTrue(v.vehiculo); assertEquals("empieza al subirse", sube.toDouble(), v.inicio.toDouble(), 8000.0); assertEquals(Paradas.metros(auto, -64.2, lat, -64.2) / 1000, v.km, 0.03)
         l = n.base.viajes(null).sortedBy { it["inicio"] as Long }; assertEquals(listOf(null, "PIE", "PIE"), l.map { it["modo"] }); assertEquals(0.07, l[2]["km"] as Double, 0.025); assertEquals(playa.toDouble(), (l[2]["inicio"] as Long).toDouble(), 30_000.0); assertTrue((l[2]["fin"] as Long) <= v.inicio)
+    }
+
+    private fun alarma() { en { n.alarma() }; en { } }
+    @Test fun `el rastro queda siempre, y de ahí sale el trayecto que no se notó`() {
+        alarma(); vigila(700, 0.0); val quieto = n.base.rastro(0, Long.MAX_VALUE).size; assertTrue("quieto, una marca cada 5 minutos: $quieto", quieto in 2..4)
+        // 135 metros: en el momento no alcanza para decir que salió.
+        vigila(97, 5.0); assertNull(n.viaje); vigila(120, 0.0); alarma(); assertEquals("todavía puede seguir", 0, n.base.viajes(null).size); vigila(500, 0.0); alarma()
+        val v = n.base.viajes(null).single(); assertEquals("PIE", v["modo"]); assertEquals(0.12, v["km"] as Double, 0.03); assertNull(v["auto"]); assertEquals(97_000.0, ((v["fin"] as Long) - (v["inicio"] as Long)).toDouble(), 25_000.0); assertTrue(n.base.puntos(v["id"] as Long).size >= 6)
+        n.base.borrarViaje(v["id"] as Long); vigila(700, 0.0); alarma(); assertEquals("la persona lo borró: no vuelve", 0, n.base.viajes(null).size)
+        // Ir y venir por la casa, con los saltos del wifi, no es ir a ningún lado.
+        val la = lat; for (k in 1..12) { lat = la + if (k % 2 == 0) 0.0012 else 0.0; vigila(60, 0.0, 30.0) }; lat = la; vigila(700, 0.0); alarma(); assertEquals(0, n.base.viajes(null).size)
+    }
+
+    @Test fun `lo que se descarta por corto no se pierde, y la persona puede armarlo`() {
+        alarma(); vigila(400, 0.0); val a = hora; vigila(30, 45.0); vigila(700, 0.0); assertNull(n.viaje); assertEquals("menos de 500 m", 0, n.base.viajes(null).size); alarma(); assertEquals(0, n.base.viajes(null).size)
+        var id: Long? = null; n.armar(a - 60_000, hora, n.auto!!.id, Modo.VEHICULO) { id = it }; en { }; en { }; val v = n.base.viaje(id!!)!!; assertEquals(n.auto!!.id, v["auto"]); assertEquals(0.375, v["km"] as Double, 0.05); assertEquals(v["km"] as Double, n.base.andado(n.auto!!.id, 0, Long.MAX_VALUE), 0.01)
+        id = 5; n.armar(hora - 300_000, hora, null, Modo.PIE) { id = it }; en { }; assertNull("ahí no se movió", id)
+    }
+
+    /** Android cierra la app, y vuelve después de ese rato en otro lado. */
+    private fun cierran(min: Int, metros: Double) { en { poner("viaje", null); poner("despierta", null); poner("reposo", null) }; ShadowSystemClock.advanceBy(Duration.ofMinutes(min.toLong())); hora += min * 60_000L; lat += metros / 111_195; en { Nucleo::class.java.getDeclaredMethod("latir").apply { isAccessible = true }.invoke(n) } }
+    @Test fun `los ratos sin datos se dicen, y lo que grabó otro celu no falta`() {
+        val ini = hora; vigila(400, 0.0); assertTrue(Rastro.huecos(n.base, ini, hora).isEmpty()); val a = hora; cierran(11, 3500.0); vigila(120, 0.0)
+        val h = Rastro.huecos(n.base, ini, hora).single(); assertEquals("cerrada", h.por); assertEquals(3500.0, h.metros!!, 60.0); assertEquals(a.toDouble(), h.desde.toDouble(), 35_000.0); assertEquals(660_000.0, (h.hasta - h.desde).toDouble(), 40_000.0)
+        cierran(5, 10.0); vigila(120, 0.0); assertEquals("cinco minutos en el mismo lugar no importan", 1, Rastro.huecos(n.base, ini, hora).size); cierran(45, 0.0); vigila(60, 0.0); assertEquals("un rato largo, sí", 2, Rastro.huecos(n.base, ini, hora).size)
+        val id = n.base.abrirViaje(null, a, false); n.base.actualizarViaje(id, ContentValues().apply { put("fin", a + 640_000) }); assertEquals("eso lo grabó el otro celu", 1, Rastro.huecos(n.base, ini, hora).size)
+        en { n.ajustes.asistente = false; Nucleo::class.java.getDeclaredMethod("latir").apply { isAccessible = true }.invoke(n) }; ShadowSystemClock.advanceBy(Duration.ofMinutes(60)); hora += 3600_000; en { n.ajustes.asistente = true }; vigila(60, 0.0); assertEquals("pausada", Rastro.huecos(n.base, ini, hora).last().por)
+        assertTrue(n.base.pila(0).all { (it["que"] as String).startsWith("espera") })
     }
 
     @Test fun `con Android Auto también se guarda lo que caminó hasta el auto, y dar vueltas al lado no es caminar`() {

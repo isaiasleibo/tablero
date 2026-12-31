@@ -111,6 +111,14 @@ class Puente : Plugin() {
         val cada = (l.sumOf { it.second.size } + tope - 1) / tope
         js("viajes" to lista(l.map { (v, ps) -> js("viaje" to viajeJs(v), "puntos" to lista(ps.filterIndexed { i, _ -> cada <= 1 || i % cada == 0 || i == ps.size - 1 }.map { lista(listOf(it.t, it.lat, it.lon, it.vel, it.altura)) })) }))
     }
+    private fun lugar(p: Pisada?) = p?.let { lista(listOf(it.lat, it.lon)) }
+    /** De qué ratos no hay datos, y por qué. */
+    @PluginMethod fun huecos(c: PluginCall) = fondo(c) { js("huecos" to lista(Rastro.huecos(n.base, c.larga("desde")!!, minOf(c.larga("hasta")!!, System.currentTimeMillis())).map { js("desde" to it.desde, "hasta" to it.hasta, "por" to it.por, "metros" to it.metros, "de" to lugar(it.de), "a" to lugar(it.a)) })) }
+    /** Lo que se movió entre dos trayectos, según el rastro. */
+    @PluginMethod fun rato(c: PluginCall) = fondo(c) { val l = n.base.rastro(c.larga("desde")!!, c.larga("hasta")!!); val m = Rastro.movido(l); js("marcas" to l.size, "metros" to Rastro.largo(m), "desde" to m.firstOrNull()?.t, "hasta" to m.lastOrNull()?.t, "puntos" to lista(m.map { lista(listOf(it.lat, it.lon)) })) }
+    @PluginMethod fun armar(c: PluginCall) = n.armar(c.larga("desde")!!, c.larga("hasta")!!, c.larga("auto"), Modo.de(c.texto("modo"))) { id -> if (id == null) c.reject("El rastro de ese rato no alcanza para armar un trayecto.") else c.resolve(js("id" to id)) }.let { }
+    @PluginMethod fun rastro(c: PluginCall) = fondo(c) { val (k, d) = n.base.cuantoRastro(); js("marcas" to k, "desde" to d) }
+    @PluginMethod fun borrarRastro(c: PluginCall) = fondo(c) { n.base.borrarRastro() }
     /** Todo lo demás de un viaje. En su propio hilo: puede tener que pedirlo al servidor. */
     @PluginMethod fun detalle(c: PluginCall) { val id = c.larga("id")!!; Thread { c.probar { JSObject.fromJSONObject(Detalle.de(context, id) ?: JSONObject()) } }.start() }
     @PluginMethod fun borrarViaje(c: PluginCall) = fondo(c) { val id = c.larga("id")!!; n.base.borrarViaje(id); Registro.borrar(id); Nube.pronto() }

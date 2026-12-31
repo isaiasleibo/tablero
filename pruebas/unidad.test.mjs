@@ -1,6 +1,7 @@
 import test from 'node:test';
 import a from 'node:assert/strict';
 import * as F from '../src/lib/formato.js';
+import { partes } from '../src/lib/dia.js';
 import { MINIMO, Pelicula, PAUSA, acercar, distancia, encuadre, ventana } from '../src/lib/pelicula.js';
 
 test('números escritos a mano', () => { for (const [t, v] of [['42,3', 42.3], ['42.3', 42.3], ['79.947', 79947], ['79.947,50', 79947.5], ['$ 1.200.000', 1200000], ['', null], ['hola', null], ['-3', null], ['55', 55], ['42,', 42], ['1.500,5', 1500.5]]) a.equal(F.leerNumero(t), v, t); });
@@ -47,4 +48,10 @@ test('la repetición también se detiene en las paradas de adentro de un viaje',
 test('acercar una parte del tiempo no mueve el momento elegido, ni se sale', () => {
   a.deepEqual(acercar([0, 8000], 8000, 2, 4000), [2000, 6000]); a.deepEqual(acercar([0, 8000], 8000, 2, 0), [0, 4000]); a.deepEqual(acercar([0, 8000], 8000, 2, 8000), [4000, 8000]); a.deepEqual(acercar([2000, 6000], 8000, 0.5, 3000), [0, 8000]);
   let v = [0, 8000]; for (let i = 0; i < 9; i++) v = acercar(v, 8000, 2, 5000); a.ok(Math.abs(v[1] - v[0] - MINIMO) < 0.01 && v[0] <= 5000 && v[1] >= 5000); a.deepEqual(acercar([4000, 6000], 8000, 2, 0), [4500, 5500]); a.deepEqual(ventana(7500, 2000, 8000), [6000, 8000]); a.deepEqual(ventana(-50, 2000, 8000), [0, 2000]); a.deepEqual(ventana(0, 10, 300), [0, 300]);
+});
+
+test('entre dos trayectos: lo parado, y lo que no se sabe', () => {
+  const M = 60_000, h = (a, b) => ({ desde: a * M, hasta: b * M, por: 'cerrada' }), v = (l) => l.map((x) => [x.desde / M, x.hasta / M, !!x.por]);
+  a.deepEqual(v(partes(0, 60 * M, [])), [[0, 60, false]]); a.deepEqual(v(partes(0, 60 * M, [h(20, 30)])), [[0, 20, false], [20, 30, true], [30, 60, false]]); a.deepEqual(v(partes(0, 60 * M, [h(1, 59)])), [[1, 59, true]]);
+  a.deepEqual(v(partes(0, 60 * M, [h(-5, 10), h(50, 90)])), [[0, 10, true], [10, 50, false], [50, 60, true]]); a.deepEqual(v(partes(60 * M, undefined, [h(10, 20), h(80, 90)])), [[80, 90, true]]); a.deepEqual(v(partes(0, M, [])), [[0, 1, false]]);
 });

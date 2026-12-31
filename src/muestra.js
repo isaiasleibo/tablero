@@ -1,5 +1,5 @@
 // Datos inventados para ver la interfaz en la compu. No va en la app: sólo se carga con `npm run dev`.
-// Opciones en la dirección: ?parado, ?vacio, ?asistente, ?ventana, ?tema=claro, ?recarga, ?faltan, ?corte
+// Opciones en la dirección: ?parado, ?vacio, ?asistente, ?ventana, ?tema=claro, ?recarga, ?faltan, ?corte, ?huecos, ?quieto
 import clavesKt from '../android/app/src/main/java/com/tablero/app/nucleo/Datos.kt?raw';
 import ruta from '../emuladores/ruta.json?raw';
 
@@ -41,6 +41,8 @@ const m = {
   permisos: () => ({ permisos }), pedirPermiso: ({ id }) => { permisos = permisos.map((p) => (p.id === id ? { ...p, si: true } : p)); return { permisos }; },
   viajes: ({ auto: x }) => ({ viajes: si('vacio') ? [] : viajes.filter((v) => !x || v.auto === x) }), trazos: ({ ids }) => ({ trazos: ids.map((id) => puntos(id).map(([, la, lo]) => [la, lo])) }),
   dia: ({ ids }) => ({ viajes: ids.map((id) => ({ viaje: viajes[id - 1], puntos: puntos(id) })).sort((a, b) => a.viaje.inicio - b.viaje.inicio) }),
+  huecos: ({ desde, hasta }) => ({ huecos: si('huecos') ? [{ desde: ahora - 4 * H, hasta: ahora - 4 * H + 660_000, por: 'cerrada', metros: 3480, de: pts[150], a: pts[80] }].filter((h) => h.desde < hasta && h.hasta > desde) : [] }),
+  rato: ({ desde }) => (si('quieto') ? { marcas: 20, metros: 0, puntos: [] } : { marcas: 60, metros: 236, desde: desde + 6e5, hasta: desde + 78e4, puntos: pts.slice(10, 26) }), armar: () => ({ id: 1 }), rastro: () => ({ marcas: 1843, desde: ahora - 9 * 24 * H }),
   detalle: ({ id }) => {
     const v = viajes[id - 1], N = 160, s = (f) => { const l = Array.from({ length: N }, (_, i) => Math.round(f(i) * 100) / 100); return { min: Math.min(...l), max: Math.max(...l), prom: l.reduce((a, b) => a + b) / N, ini: l[0], fin: l[N - 1], tMin: v.inicio + 60000, tMax: v.inicio + 400000, s: l } }, o = (b, a, c = 9) => s((i) => b + a * Math.sin(i / c) + a * 0.3 * Math.sin(i / 2.3));
     return { completo: true, desde: v.inicio, hasta: v.fin, datos: { vel: o(62, 38), l100: o(11, 6), lh: o(7, 5), nivel: s((i) => 63 - i / 60), autonomia: s((i) => 340 - i / 5), caudal: o(7, 5), lambda: o(1, 0.05), ajusteCorto: o(0, 4), cv: o(60, 55), nm: o(150, 120), rpm: o(1900, 900), carga: o(40, 30), acelerador: o(24, 15), avance: o(18, 9), turbo: o(0.3, 0.5), map: o(120, 50), baro: s(() => 96.2), tempAdmision: o(34, 5), tempMotor: s((i) => Math.min(91, 28 + i)), tempCat: o(500, 160), pendiente: o(0, 4), altura: o(450, 6), precision: o(5, 2), voltaje: o(14.1, 0.3), odometro: s((i) => 18433 + i * v.km / N), tiempoMotor: s((i) => i * 10) },

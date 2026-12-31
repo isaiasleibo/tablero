@@ -161,5 +161,6 @@ svg { display: block; flex: none; }
 .de-auto { display: flex; align-items: center; gap: 9px; color: var(--gris); margin-bottom: -6px; align-self: flex-start; } .de-auto b { color: var(--tinta); font: 600 16px/22px Inter; }
 .donde-estoy { position: absolute; right: 20px; top: calc(var(--arriba) + 68px); z-index: 4; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--caja); color: var(--turquesa); }
 .en-curso { display: flex; align-items: center; gap: 8px; color: var(--turquesa); font: 600 14px/20px Inter; }
+.etapa.sin-datos > .via i { opacity: .45; background: repeating-linear-gradient(var(--gris) 0 4px, transparent 4px 9px); } .etapa.sin-datos > .via b { background: var(--fondo); box-shadow: inset 0 0 0 2.5px var(--gris), 0 0 0 3.5px var(--fondo); } .rato-mapa { position: relative; height: 150px; margin-bottom: 8px; border-radius: 16px; overflow: hidden; background: var(--caja); }
 .etapa.ahora > .via i { background: linear-gradient(var(--turquesa), transparent); }
 .elige { display: grid; gap: 12px; margin-top: 20px; } .elige > button { text-align: left; padding: 16px 18px; border-radius: 16px; background: var(--caja); box-shadow: inset 0 0 0 1.5px transparent; } .elige > .si { box-shadow: inset 0 0 0 1.5px var(--turquesa); }

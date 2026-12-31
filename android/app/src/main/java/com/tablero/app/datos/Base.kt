@@ -1,5 +1,7 @@
 package com.tablero.app.datos
 
+import com.tablero.app.nucleo.Pisada
+import com.tablero.app.nucleo.Vigilia
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
@@ -22,7 +24,7 @@ class Punto(
 )
 
 /** Todo queda acá, en el celu. No hay ninguna copia afuera. */
-class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db", null, 6) {
+class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db", null, 7) {
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true); db.enableWriteAheadLogging() }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -37,7 +39,7 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
         // Lo andado por minuto, se guarde o no como viaje: sin esto, los viajes cortos faltarían en el consumo.
         db.execSQL("CREATE TABLE andado(auto INTEGER REFERENCES auto(id) ON DELETE CASCADE, t INTEGER NOT NULL, km REAL, kmObd REAL, litrosObd REAL)")
         db.execSQL("CREATE INDEX andado_auto ON andado(auto, t)")
-        cuatro(db); cinco(db); seis(db)
+        cuatro(db); cinco(db); seis(db); siete(db)
     }
 
     /**
@@ -71,7 +73,32 @@ class Base(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "tablero.db"
         if (a < 4) cuatro(db)
         if (a < 5) cinco(db)
         if (a < 6) seis(db)
+        if (a < 7) siete(db)
     }
+    /** La versión 7: el rastro de afuera de los trayectos, los ratos en que la app estuvo despierta, y la batería. Son de este celu: no se sincronizan. */
+    private fun siete(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE rastro(t INTEGER PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL, vel REAL, precision REAL)")
+        db.execSQL("CREATE TABLE vigilia(desde INTEGER PRIMARY KEY, hasta INTEGER NOT NULL, por TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE pila(t INTEGER PRIMARY KEY, nivel INTEGER, carga INTEGER, que TEXT)")
+    }
+    private fun pisada(c: Cursor) = Pisada(c.l("t")!!, c.d("lat")!!, c.d("lon")!!, c.d("vel"), c.d("precision"))
+    fun pisar(p: Pisada) = writableDatabase.insertWithOnConflict("rastro", null, ContentValues().apply { put("t", p.t); put("lat", p.lat); put("lon", p.lon); put("vel", p.vel); put("precision", p.precision) }, SQLiteDatabase.CONFLICT_IGNORE)
+    fun rastro(a: Long, b: Long): List<Pisada> = readableDatabase.rawQuery("SELECT * FROM rastro WHERE t BETWEEN $a AND $b ORDER BY t", null).lista(::pisada)
+    /** Cuántas marcas hay, y desde cuándo. */
+    fun cuantoRastro(): Pair<Long, Long?> = readableDatabase.rawQuery("SELECT count(*) n, min(t) t FROM rastro", null).lista { it.l("n")!! to it.l("t") }.first()
+    fun borrarRastro(a: Long = 0, b: Long = Long.MAX_VALUE) = writableDatabase.delete("rastro", "t BETWEEN $a AND $b", null)
+    /** Los puntos de un viaje que no van a quedar en él pasan al rastro. */
+    fun alRastro(viaje: Long, desde: Long = 0) = writableDatabase.execSQL("INSERT OR IGNORE INTO rastro SELECT t, lat, lon, vel, NULL FROM punto WHERE viaje=$viaje AND t>$desde AND lat IS NOT NULL AND lon IS NOT NULL")
+    private fun lugar(donde: String, orden: String) = readableDatabase.rawQuery("SELECT * FROM (SELECT * FROM (SELECT t, lat, lon, vel, precision FROM rastro WHERE t$donde ORDER BY t $orden LIMIT 1) UNION ALL SELECT * FROM (SELECT p.t, p.lat, p.lon, p.vel, NULL precision FROM punto p JOIN viaje v ON v.id=p.viaje WHERE p.viaje=(SELECT id FROM viaje WHERE ${if (orden == "DESC") "inicio$donde ORDER BY inicio DESC" else "ifnull(fin, inicio)$donde ORDER BY inicio"} LIMIT 1) AND p.t$donde AND p.lat IS NOT NULL AND ifnull(v.simulado,0)=0 ORDER BY p.t $orden LIMIT 1)) ORDER BY t $orden LIMIT 1", null).lista(::pisada).firstOrNull()
+    fun lugarAntes(t: Long) = lugar("<=$t", "DESC")
+    fun lugarDespues(t: Long) = lugar(">=$t", "ASC")
+    /** De qué hora a qué hora hubo trayectos, de este celu o de otro. */
+    fun tramos(a: Long, b: Long): List<Pair<Long, Long>> = readableDatabase.rawQuery("SELECT inicio, ifnull(fin, ${Long.MAX_VALUE}) f FROM viaje WHERE inicio<$b AND ifnull(fin, $b)>$a AND ifnull(simulado,0)=0", null).lista { it.l("inicio")!! to it.l("f")!! }
+    fun vigilar(v: Vigilia) = writableDatabase.insertWithOnConflict("vigilia", null, ContentValues().apply { put("desde", v.desde); put("hasta", v.hasta); put("por", v.por) }, SQLiteDatabase.CONFLICT_REPLACE)
+    fun vigilias(a: Long, b: Long): List<Vigilia> = readableDatabase.rawQuery("SELECT * FROM vigilia WHERE hasta>=ifnull((SELECT max(hasta) FROM vigilia WHERE hasta<=$a), 0) AND desde<=ifnull((SELECT min(desde) FROM vigilia WHERE desde>=$b), $b) ORDER BY desde", null).lista { Vigilia(it.l("desde")!!, it.l("hasta")!!, it.s("por")!!) }
+    fun ultimaVigilia() = readableDatabase.rawQuery("SELECT * FROM vigilia ORDER BY desde DESC LIMIT 1", null).lista { Vigilia(it.l("desde")!!, it.l("hasta")!!, it.s("por")!!) }.firstOrNull()
+    fun anotarPila(t: Long, nivel: Int, carga: Boolean, que: String) { writableDatabase.execSQL("INSERT OR REPLACE INTO pila VALUES(?, ?, ?, ?)", arrayOf<Any>(t, nivel, if (carga) 1 else 0, que)); writableDatabase.delete("pila", "t<${t - 30 * 24 * 3600_000L}", null) }
+    fun pila(desde: Long) = readableDatabase.rawQuery("SELECT * FROM pila WHERE t>$desde ORDER BY t", null).lista { it.mapa() }
     /** La versión 6: cada auto con su adaptador OBD2. Es de este celu y no se sincroniza: cada uno se vincula por su cuenta. */
     private fun seis(db: SQLiteDatabase) = db.execSQL("CREATE TABLE adaptador(auto INTEGER PRIMARY KEY REFERENCES auto(id) ON DELETE CASCADE, mac TEXT NOT NULL, nombre TEXT, ble INTEGER DEFAULT 0, forma INTEGER DEFAULT -1)")
     /**

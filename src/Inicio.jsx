@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AvisoCaja, Bloque, Boton, Chapa, Cifras, Contando, Curva, Datos, Encabezado, Explica, Icono, Nivel, Numero, Opciones, Redonda, Rollo, usarAndar, usarAparece, usarCada, usarPedido } from './piezas.jsx';
 import { FotoRecorrido, MapaVivo } from './mapas.jsx';
 import { aPie, conQue, contar, iconoDe, usarAutos } from './autos.jsx';
-import { cardinal, dia, num, plata, reloj } from './lib/formato.js';
+import { cardinal, dia, duracion, hora, num, plata, reloj } from './lib/formato.js';
 import { CLAVES, tablero } from './lib/puente.js';
 
 const AIRE = { lados: 44, arriba: 110, abajo: 84 }, CON_CLIMA = { ...AIRE, arriba: 138 }, RANGOS = [60, 300, 600, 1800, 3600];
@@ -40,8 +40,13 @@ export const TINTES = { sol: 'var(--naranja)', solnube: 'var(--naranja)', lluvia
 /** El clima, chico y sobre el mapa. Si va a llover, lo dice en vez de cómo está el cielo. */
 const ElClima = ({ c, onClick }) => <button className="el-clima" aria-label="Clima" onClick={onClick}><Icono n={c.icono} t={28} style={{ color: TINTES[c.icono] ?? 'var(--gris)' }} /><span className="numero" style={{ fontSize: 26 }}>{num(c.temp)}°</span><span className="t-chico gris">{c.lluvia ? `${c.lluvia.cielo} a las ${new Date(c.lluvia.t).getHours()}` : c.cielo}</span></button>;
 
+/** La última vez, en el día, que Android cerró la app y se perdió un trayecto. Se avisa una vez, acá adentro. */
+function usarPerdido(cambios) {
+  const l = usarPedido(async () => (await tablero.huecos({ desde: Date.now() - 86_400_000, hasta: Date.now() })).huecos ?? [], [cambios]);
+  return l?.filter((h) => ['cerrada', 'dormida'].includes(h.por) && h.metros >= 500 && h.desde > (Number(localStorage.perdio) || 0)).at(-1);
+}
 function Panel({ f, u, activa }) {
-  const autos = usarAutos(), a = usarAndar(), v = f.viaje, vel = val(f, 'vel'), U = unidad(f), pen = val(f, 'pendiente'), r = val(f, 'rumbo'), l100 = val(f, 'l100'), nivel = val(f, 'nivel'), rel = usarAparece();
+  const autos = usarAutos(), a = usarAndar(), perdio = usarPerdido(a.cambios), [leido, ponLeido] = useState(false), v = f.viaje, vel = val(f, 'vel'), U = unidad(f), pen = val(f, 'pendiente'), r = val(f, 'rumbo'), l100 = val(f, 'l100'), nivel = val(f, 'nivel'), rel = usarAparece();
   const tono = pen == null || Math.abs(pen) <= 0.5 ? 'var(--gris)' : pen > 0 ? 'var(--naranja)' : 'var(--azul)';
   // Gira por el lado corto: de 350° a 10° son 20, no 340.
   const giro = useRef(r ?? 0); if (r != null) { const x = ((((r - giro.current) % 360) + 540) % 360) - 180; if (Math.abs(x) >= 2) giro.current += x; }   // con menos, es el sensor que tiembla
@@ -56,6 +61,7 @@ function Panel({ f, u, activa }) {
     {f.nube?.conflictos > 0 && <Pendiente icono="aviso" tono="var(--naranja)" t={f.nube.conflictos === 1 ? 'Dos viajes a la misma hora' : `${f.nube.conflictos} viajes repetidos`} d="Se grabaron en dos celus. Tocá para elegir cuál queda" onClick={() => a.abrir('conflictos')} />}
     {f.nube?.cedido && <AvisoCaja tono="var(--turquesa)"><div><div className="t-medio">Está grabando otro celu</div><Explica>Este viaje lo guarda el otro, y acá aparece al terminar.</Explica></div></AvisoCaja>}
     {a.faltan.length > 0 && <Pendiente icono="aviso" tono="var(--naranja)" t={a.faltan.length === 1 ? 'Falta un permiso' : `Faltan ${a.faltan.length} permisos`} d={a.faltan.map((x) => x.nombre).join(', ')} onClick={() => a.abrir('permisos')} />}
+    {perdio && !leido && <Pendiente icono="aviso" tono="var(--naranja)" t={`Estuvo ${duracion(perdio.hasta - perdio.desde)} sin grabar`} d={`${dia(perdio.desde)} a las ${hora(perdio.desde)}, Android ${perdio.por === 'dormida' ? 'durmió' : 'cerró'} la app mientras te movías. Tocá para revisar los permisos`} onClick={() => { localStorage.perdio = perdio.desde; ponLeido(true); a.abrir('permisos'); }} />}
     {f.version?.nueva && !f.version.callada && !f.viaje && <Pendiente icono="celu" t={`Hay una versión nueva: ${f.version.nueva.numero}`} d="Tocá para ver qué cambia y descargarla" onClick={() => a.abrir('version')} />}
     {f.recarga && <Pendiente icono="consumo" t={`¿Cargaste unos ${num(f.recarga.litros)} litros?`} d="Tocá para poner cuánto pagaste" onClick={() => a.abrir('carga', { recarga: f.recarga })} />}
     {f.auto?.tanque == null && <Pendiente icono="auto" t="Completá los datos del auto" d="Con la capacidad del tanque se calcula el consumo" onClick={() => a.abrir('auto', { auto: f.auto })} />}

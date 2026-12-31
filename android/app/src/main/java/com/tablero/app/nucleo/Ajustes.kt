@@ -16,6 +16,10 @@ class Ajustes(ctx: Context) {
     var siempre get() = b("siempre", true); set(v) = pon("siempre", v)
     /** Las caminatas, las corridas y la bici. */
     var iniciarPie get() = b("iniciarPie", true); set(v) = pon("iniciarPie", v)
+    /** Hasta cuándo ya se buscaron trayectos en el rastro. */
+    var repasado get() = p.getLong("repasado", 0); set(v) = p.edit { putLong("repasado", v) }
+    /** La persona apagó la grabación: lo que falte desde ahí es a propósito. */
+    var pausada get() = b("pausada", false); set(v) = pon("pausada", v)
     /** Qué estaba haciendo la persona, y desde cuándo: si Android cierra la app, al volver se sabe. */
     var andando get() = p.getString("andando", null); set(v) = p.edit { putString("andando", v) }
     /** El aviso fijo «Esperando un viaje». Sin él, mientras espera, la app no tiene nada que la mantenga viva: la despiertan Android y la alarma. */

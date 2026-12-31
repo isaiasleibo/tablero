@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Bloque, Boton, Campo, CampoNumero, Dato, Explica, Fila, FilaLlave, Hoja, Icono, Lista, Opciones, Pagina, Pregunta, Redonda, usarAndar, usarCada, usarPedido } from './piezas.jsx';
 import { val } from './Inicio.jsx';
-import { COMBUSTIBLES, leerNumero, num, paraEscribir } from './lib/formato.js';
+import { COMBUSTIBLES, fechaCorta, leerNumero, num, paraEscribir } from './lib/formato.js';
 import { CLAVES, inicial, tablero } from './lib/puente.js';
 
 const ESPERAS = [[2, 'A los 2 min'], [5, 'A los 5 min'], [10, 'A los 10 min'], [15, 'A los 15 min']], TEMAS = [['auto', 'Automático'], ['oscuro', 'Oscuro'], ['claro', 'Claro']];
@@ -20,7 +20,7 @@ export const DETALLES = {
 };
 
 export function LosAjustes({ f }) {
-  const a = usarAndar(), { aj, faltan } = a, [elige, pon] = useState('');
+  const a = usarAndar(), { aj, faltan } = a, [elige, pon] = useState(''), [borrado, ponBorrado] = useState(0), rastro = usarPedido(() => tablero.rastro(), [borrado, a.cambios]);
   return <>
     <Lista titulo="Auto"><Fila nombre={f.auto?.nombre ?? 'Agregar tu auto'} detalle={f.auto?.tanque != null ? describir(f.auto) : 'Falta la capacidad del tanque'} icono="auto" onClick={() => a.abrir('autos')} /></Lista>
     <Lista titulo="Grabar solo" pie={`${aj.siempre ? 'La ubicación queda prendida para saber en qué momento salís' : 'Mientras espera, el GPS está apagado: se prende cuando el celu nota que saliste'}. En vehículo se guarda desde 500 m, y a pie o en bici, desde 300. Lo que caminás hasta el auto o al bajarte, desde 60.`}>
@@ -30,6 +30,7 @@ export function LosAjustes({ f }) {
       <FilaLlave nombre="En cualquier vehículo" detalle="Si no se sabe cuál es, queda como no identificado" icono="viaje" si={aj.iniciarMov} onCambio={(x) => a.ajustar('iniciarMov', x)} />
       <FilaLlave nombre="Caminatas y bici" detalle="Con el recorrido y las paradas" icono="pie" si={aj.iniciarPie} onCambio={(x) => a.ajustar('iniciarPie', x)} />
       {aj.iniciarPie && !aj.siempre && faltan.some((x) => x.id === 'actividad') && <Fila nombre="Falta «Actividad física»" detalle="Sin ese permiso no se detectan las caminatas. Tocá para darlo" icono="aviso" tono="var(--naranja)" onClick={() => a.pedir('actividad')} />}
+      <Fila nombre="Rastro entre trayectos" detalle={rastro?.marcas ? `${num(rastro.marcas)} marcas desde el ${fechaCorta(rastro.desde)}. Sólo en este celu` : 'Todavía no hay. Queda sólo en este celu'} icono="viaje" onClick={() => pon('rastro')} />
       <Fila nombre="Terminar al apagar el auto" detalle={`${ESPERAS.find((x) => x[0] === aj.espera)?.[1] ?? `A los ${aj.espera} min`}. Si lo volvés a prender antes, sigue el mismo viaje`} icono="detener" onClick={() => pon('espera')} />
     </Lista>
     <Lista titulo="Cargas de nafta"><Fila nombre="Widget para anotar cargas" detalle="En la pantalla de inicio del celu" icono="widget" onClick={() => a.hacer(() => tablero.ponerWidget())} /></Lista>
@@ -44,6 +45,7 @@ export function LosAjustes({ f }) {
       <Fila nombre="Diagnóstico" detalle="Qué datos llegan y de dónde" icono="info" onClick={() => a.abrir('diagnostico')} />
     </Lista>
     {elige === 'espera' && <Elegir titulo="Terminar al apagar el auto" texto="El viaje queda guardado hasta el momento en que lo apagaste o desconectaste." l={ESPERAS} cual={aj.espera} alCerrar={() => pon('')} alElegir={(x) => a.ajustar('espera', x)} />}
+    {elige === 'rastro' && <Hoja titulo="Rastro entre trayectos" texto="Dónde estuvo este celu cuando no se estaba grabando nada. Si la app no nota un trayecto, lo arma con esto; y tocando una parada del día lo podés armar vos. No se sincroniza ni sale del celu." alCerrar={() => pon('')}>{(cerrar) => <>{rastro?.marcas > 0 && <Boton tipo="peligro" icono="borrar" onClick={() => cerrar(() => a.hacer(async () => { await tablero.borrarRastro(); ponBorrado((x) => x + 1); a.avisar('Rastro borrado'); }))}>Borrar el rastro</Boton>}<Boton tipo="suave" onClick={() => cerrar()}>Cerrar</Boton></>}</Hoja>}
     {elige === 'siempre' && <Hoja titulo="Cómo darse cuenta de que salís" alCerrar={() => pon('')}>{(cerrar) => DETECTAR.map(([k, n, d]) => <Fila key={n} nombre={n} detalle={d} final={k === aj.siempre ? <Icono n="tilde" t={24} style={{ color: 'var(--turquesa)' }} /> : <span />} onClick={() => cerrar(() => a.ajustar('siempre', k))} />)}</Hoja>}
     {elige === 'tema' && <Elegir titulo="Tema" texto="En el auto, el día y la noche los maneja Android Auto." l={TEMAS} cual={aj.tema} alCerrar={() => pon('')} alElegir={(x) => a.ajustar('tema', x)} />}
   </>;

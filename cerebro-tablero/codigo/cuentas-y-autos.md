@@ -22,7 +22,7 @@
 ## La ubicación todo el tiempo (4.1.0)
 
 - Pedido de Isaías (31/12/2026), prendida de fábrica: Ajustes, «Cómo darse cuenta de que salís» (`siempre`). La otra opción es esperar los avisos de `Actividad`.
-- **`Rastreo`**: la ubicación de Google (GPS, wifi y antenas) cada 5 segundos, cada 15 si está quieto hace 3 minutos, y cada 2 en un viaje, como respaldo si el GPS se calla (`Sensores.respaldo`).
+- **`Rastreo`**: la ubicación de Google (GPS, wifi y antenas) cada 5 segundos al llegar o si algo avisa que se mueve, y cada 2 en un viaje. **Quieto no usa GPS** (4.6.1): wifi y antenas, cada minuto. Lo despiertan el sensor de movimiento (`Meneo`), un aviso de Android o una ubicación a más de 60 m: GPS dos minutos (`Nucleo.atender`), y si no era nada descansa de 1 a 4. Al llegar lo deja 6 minutos, para que el rastro tenga una marca buena. Sin sensor ni avisos, GPS cada 15 segundos. En un viaje va como respaldo si el GPS se calla (`Sensores.respaldo`).
 - `Nucleo.rastro` recuerda dónde está parado. Con dos ubicaciones afuera de 60 m (o una con velocidad) prende el GPS y confirma con 150 m. Los últimos 3 minutos quedan guardados: **el trayecto empieza en la hora y el lugar en que salió**.
 - Sin aviso de Android, a más de 9 km/h es un vehículo y a menos, a pie. Si Android dice otra cosa después, se corrige el mismo trayecto (`convertir`).
 - Android obliga a mostrar la notificación «Esperando que salgas».

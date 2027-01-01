@@ -98,6 +98,22 @@ object Nucleo {
     private var previos = ArrayList<Punto>(); private var miraDesde = 0L
     /** Con la ubicación todo el tiempo: dónde está parado y desde cuándo, y por dónde fue desde que se movió de ahí. */
     private var reposo: Punto? = null; private var tReposo = 0L; private var salida = ArrayList<Punto>(); private var fuera = 0
+    /** Hasta cuándo se mira con GPS, hasta cuándo no se escucha al sensor de movimiento, y cuánto descansa la próxima vez. */
+    private var atento = 0L; private var sordo = 0L; private var pausa = SORDERA; private var sale = false
+    private const val SORDERA = 60_000L
+    /** Parado, alcanza con esto para dejar una marca buena de cuándo llegó ([Rastro.MARCA]) y volver a apagar el GPS. */
+    private const val LLEGADA = 6 * 60_000L
+    private val meneo by lazy { Meneo(ctx, h) { atender() } }
+    /**
+     * Algo dice que se mueve: se prende el GPS dos minutos. Si sigue donde estaba, se apaga, y cada vez descansa más (de 1 a
+     * 4 minutos) antes de volver a escuchar al sensor, que también salta yendo de la cocina al baño.
+     */
+    private fun atender() {
+        val t = SystemClock.elapsedRealtime(); if (viaje != null || !vigila || cedido || conectado || t < atento) return
+        mirarHasta(t + 120_000); sordo = atento + pausa; pausa = minOf(pausa * 2, 4 * SORDERA); sale = true; acomodar()
+    }
+    private fun mirarHasta(x: Long) { atento = x; h.removeCallbacks(calma); h.postDelayed(calma, x - SystemClock.elapsedRealtime() + 500) }
+    private val calma = object : Runnable { override fun run() { acomodar(); val t = SystemClock.elapsedRealtime(); if (sordo > t) { h.removeCallbacks(this); h.postDelayed(this, sordo - t + 500) } } }
     /** Por dónde anduvo la última media hora sin ningún trayecto en marcha: si llegó caminando al auto, eso también se guarda. */
     private var camino = ArrayDeque<Punto>()
     private fun anotarCamino(p: Punto) { if (p.t <= (camino.lastOrNull()?.t ?: 0)) return; camino.addLast(p); while (p.t - camino.first().t > 30 * 60_000) camino.removeFirst() }
@@ -260,7 +276,7 @@ object Nucleo {
             recalcularCargas()
             ajustes.andando?.split(';')?.let { (m, t) -> if (pared() - t.toLong() < 3 * 3600_000L) { andando = Modo.de(m); desdePie = t.toLong() } }
             retomar()
-            tAnterior = SystemClock.elapsedRealtime(); latir()
+            tAnterior = SystemClock.elapsedRealtime(); mirarHasta(tAnterior + LLEGADA); latir()
             h.postDelayed(latido, 1000); h.postDelayed({ repasar() }, 5000)
             acomodar()
         }
@@ -342,7 +358,8 @@ object Nucleo {
     /** Prende y apaga lo que haga falta: el GPS y el servicio. */
     fun acomodar() = h.post {
         val t = SystemClock.elapsedRealtime(); sensores.prender(mirando.isNotEmpty() || viaje != null || t < maxOf(hueleGps, huelePie))
-        Rastreo.poner(ctx, when { viaje != null || t < maxOf(hueleGps, huelePie) -> Rastreo.Ritmo.VIAJE; !vigila || cedido || conectado -> Rastreo.Ritmo.NADA; reposo != null && t - tReposo > 3 * 60_000 -> Rastreo.Ritmo.QUIETO; else -> Rastreo.Ritmo.ATENTO }, hilo.looper)
+        Rastreo.poner(ctx, when { viaje != null || t < maxOf(hueleGps, huelePie) -> Rastreo.Ritmo.VIAJE; !vigila || cedido || conectado -> Rastreo.Ritmo.NADA; t < atento -> Rastreo.Ritmo.ATENTO; meneo.hay || Actividad.activa -> Rastreo.Ritmo.QUIETO; else -> Rastreo.Ritmo.CIEGO }, hilo.looper)
+        meneo.poner(Rastreo.ritmo == Rastreo.Ritmo.QUIETO && t >= sordo)
         Actividad.poner(ctx, ajustes.asistente && (ajustes.iniciarMov || ajustes.iniciarPie || ajustes.iniciarObd && tieneObd))
         olfato.prestar(viaje == null && !conectado && ajustes.asistente && (ajustes.iniciarMov || ajustes.iniciarObd && tieneObd))
         // El OBD2 se busca sólo con el auto, un viaje o la app a la vista: todo el día gastaría batería.
@@ -378,7 +395,7 @@ object Nucleo {
                 if (v != null && !v.seguro && v.modo != m && v.origen == Origen.MOVIMIENTO && !v.huboAuto && v.velMax < if (m == Modo.BICI) 45.0 else 22.0) convertir(v, m)
                 else if (v != null && !v.vehiculo && v.modo != m) cerrar(false, cuando)
                 else if (v?.modo == m) v.seguro = true
-                if (viaje == null) { dejarDeOler(); mirarPie(); Vigia.programar(ctx) }
+                if (viaje == null) { dejarDeOler(); atender(); mirarPie(); Vigia.programar(ctx) }
             }
             // Un semáforo largo también es estar quieto: el viaje lo cierra el tiempo sin andar, no esto.
             Actividad.Que.QUIETO -> if (entra && hace < 10 * 60_000L) { anda(null); if (viaje == null) { enVehiculo = false; if (maxOf(hueleGps, huelePie) > 0) dejarDeOler() } }
@@ -401,27 +418,31 @@ object Nucleo {
         mirar(t); acomodar()
     }
     private fun mirar(t: Long) { tOlioPie = t; miraDesde = pared(); huelePie = t + 180_000; previos = ArrayList(salida) }
-    private fun noSalio() { huelePie = 0; previos = ArrayList(); descanso = minOf(descanso * 2, 4 * DESCANSO); quedarse(null); acomodar() }
-    private fun quedarse(p: Punto?) { reposo = p; tReposo = SystemClock.elapsedRealtime(); salida = if (p == null) ArrayList() else arrayListOf(p); fuera = 0 }
+    private fun noSalio() {
+        // Si no se alejó de donde estaba, el GPS ya miró bastante; si llegó a otro lado, falta ver que se quede.
+        val lejos = reposo?.let { r -> previos.lastOrNull()?.let { Paradas.metros(r.lat!!, r.lon!!, it.lat!!, it.lon!!) > 60 } } ?: false
+        huelePie = 0; previos = ArrayList(); descanso = minOf(descanso * 2, 4 * DESCANSO); quedarse(null); if (!lejos) mirarHasta(tReposo + 20_000); acomodar()
+    }
+    private fun quedarse(p: Punto?) { reposo = p; tReposo = SystemClock.elapsedRealtime(); if (p == null) mirarHasta(tReposo + LLEGADA); salida = if (p == null) ArrayList() else arrayListOf(p); fuera = 0 }
 
     /**
      * Llegó una ubicación de [Rastreo]. Sin viaje, se mira si se fue de donde estaba: con dos seguidas afuera, o una con
      * velocidad, se prende el GPS para confirmarlo. Lo andado desde ahí se guarda, y el trayecto empieza en el momento justo.
      */
     fun rastro(l: android.location.Location) {
-        sensores.respaldo(l); latir(); if (viaje != null || cedido || !l.hasAccuracy()) return
+        sensores.respaldo(l); latir(); SystemClock.elapsedRealtime().let { if (Rastreo.ritmo == Rastreo.Ritmo.ATENTO && it >= atento || Rastreo.ritmo == Rastreo.Ritmo.QUIETO && !meneo.armado && it >= sordo) acomodar() }; if (viaje != null || cedido || !l.hasAccuracy()) return
         val t = SystemClock.elapsedRealtime(); val p = Punto(pared() - ((SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000).coerceIn(0, 60_000), l.latitude, l.longitude, if (l.hasSpeed()) l.speed * 3.6 else null, null, null, null, null)
-        if (ajustes.asistente && !simulado) Pisada(p.t, p.lat!!, p.lon!!, p.vel, l.accuracy.toDouble()).let { if (Rastro.guarda(pisada, it)) { pisada = it; base.pisar(it) } }
+        if (ajustes.asistente && !simulado) Pisada(p.t, p.lat!!, p.lon!!, p.vel, l.accuracy.toDouble()).let { if (Rastro.guarda(pisada, it, sale)) { pisada = it; if ((it.precision ?: 99.0) <= 35) sale = false; base.pisar(it) } }
         if (!vigila || conectado || l.accuracy > 60) return
         if (l.accuracy <= 30) anotarCamino(p)
         val r = reposo ?: return quedarse(p).also { acomodar() }; val d = Paradas.metros(r.lat!!, r.lon!!, p.lat!!, p.lon!!)
         val veloz = (p.vel ?: 0.0) > ReglasViaje.RODANDO && l.accuracy <= 30 && d > 25
         if (d <= maxOf(60.0, l.accuracy * 1.5) && !veloz) { fuera = 0; if (huelePie == 0L) {
             // Los últimos minutos quedan: los primeros metros, hasta notar que salió, también son del trayecto.
-            salida += p; salida.removeAll { p.t - it.t > 180_000 }; if (Rastreo.ritmo == Rastreo.Ritmo.ATENTO && t - tReposo > 3 * 60_000) acomodar() }; return }
-        fuera++; if (salida.size < 600 && p.t > (salida.lastOrNull()?.t ?: 0)) salida += p
+            salida += p; salida.removeAll { p.t - it.t > 180_000 } }; return }
+        fuera++; if (t >= sordo) atender(); if (salida.size < 600 && p.t > (salida.lastOrNull()?.t ?: 0)) salida += p
         if (huelePie > 0 || fuera < 2 && !veloz || tOlioPie > 0 && t - tOlioPie < 30_000) return
-        android.util.Log.i("Nucleo", "Se movió de donde estaba"); rapido = 0
+        android.util.Log.i("Nucleo", "Se movió de donde estaba"); rapido = 0; pausa = SORDERA; sordo = 0
         if (ajustes.iniciarObd && tieneObd && !emulador) { hueleObd = t + 150_000; obd.reintentar() }
         if (ajustes.iniciarMov) hueleGps = t + 120_000
         mirar(t); acomodar()
@@ -465,7 +486,7 @@ object Nucleo {
     }
     private fun anotarPila(a: Long) = runCatching {
         val b = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) ?: return@runCatching; val nivel = b.getIntExtra("level", -1).takeIf { it >= 0 } ?: return@runCatching
-        base.anotarPila(a, nivel, b.getIntExtra("plugged", 0) > 0, "${if (viaje != null) "grabando" else if (cedido) "cedido" else "espera"} ${Rastreo.ritmo.name.lowercase()}${if (ctx.getSystemService(PowerManager::class.java).isInteractive) " pantalla" else ""}")
+        base.anotarPila(a, nivel, b.getIntExtra("plugged", 0) > 0, "${if (viaje != null) "grabando" else if (cedido) "cedido" else "espera"} ${Rastreo.ritmo.name.lowercase()} gps ${Rastreo.conGps() / 60_000} min${if (ctx.getSystemService(PowerManager::class.java).isInteractive) " pantalla" else ""}")
     }
     /** Busca en el rastro los trayectos que no se notaron en su momento. Cada rato se mira una sola vez: si la persona borra uno, no vuelve. */
     private fun repasar() {
@@ -542,7 +563,7 @@ object Nucleo {
         android.util.Log.i("Nucleo", "Puede ser un viaje: $por"); obd.reintentar(); acomodar()
     }
     /** Un celu sin el sensor de movimiento: se mira cada tanto, cuando suena la alarma de [Vigia]. */
-    fun alarma() { if (enVehiculo) oler("sigue en un vehículo") else if (!Actividad.activa && !olfato.conSensor) oler("reloj"); latir(); mirarPie(); repasar(); Nube.cadaTanto(30 * 60_000) }
+    fun alarma() { acomodar(); if (enVehiculo) oler("sigue en un vehículo") else if (!Actividad.activa && !olfato.conSensor) oler("reloj"); latir(); mirarPie(); repasar(); Nube.cadaTanto(30 * 60_000) }
     private fun dejarDeOler() { if (maxOf(hueleObd, hueleGps, huelePie) == 0L) return; hueleObd = 0; hueleGps = 0; huelePie = 0; previos = ArrayList(); acomodar() }
 
     fun reiniciarObd() = h.post { obd.parar(); obd.olvidarRegistro(); acomodar() }

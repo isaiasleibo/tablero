@@ -7,7 +7,7 @@ import { CLAVES, inicial, tablero } from './lib/puente.js';
 const ESPERAS = [[2, 'A los 2 min'], [5, 'A los 5 min'], [10, 'A los 10 min'], [15, 'A los 15 min']], TEMAS = [['auto', 'Automático'], ['oscuro', 'Oscuro'], ['claro', 'Claro']];
 const describir = (x) => [COMBUSTIBLES[x.combustible], x.tanque != null && `tanque de ${num(x.tanque)} ${x.combustible === 'gnc' ? 'm³' : 'litros'}`, x.anio].filter(Boolean).join(', ') || 'Faltan datos';
 /** Cada permiso, explicado: lo usan la lista de permisos y el asistente. */
-export const DETECTAR = [[true, 'Ubicación todo el tiempo', 'Lo más preciso: graba desde el momento en que salís. Gasta más batería.'], [false, 'Actividad física', 'Espera a que Android avise que te movés. Gasta menos, pero puede empezar unos minutos tarde.']];
+export const DETECTAR = [[true, 'Ubicación todo el tiempo', 'Lo más preciso: graba desde el momento en que salís. Quieto apaga el GPS; igual gasta algo más de batería.'], [false, 'Actividad física', 'Espera a que Android avise que te movés. Gasta menos, pero puede empezar unos minutos tarde.']];
 export const DETALLES = {
   avisos: ['Ver el viaje que se graba', 'Notificaciones', 'Mientras se graba un viaje queda un aviso con la distancia y el tiempo.', 'campana'],
   ubicacion: ['Recorrido, altura y velocidad', 'Ubicación', 'Para el recorrido, la altura y la velocidad cuando el auto no las comparte. Elegí «Mientras se usa la app» y la ubicación precisa.', 'lugar'],

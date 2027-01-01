@@ -35,7 +35,7 @@ class InicioSoloTest {
     @Before fun preparar() {
         val c = ApplicationProvider.getApplicationContext<android.app.Application>(); n.iniciar(c); Thread.sleep(400); en { }; n.h.removeCallbacksAndMessages(null); n.pared = { hora }
         en { n.ajustes.p.edit().clear().putBoolean("asistente", true).putString("obdEquipo", "wifi").commit(); if (n.viaje != null) poner("viaje", null); for (x in listOf("viaje", "rastro", "vigilia", "pila", "ajeno")) n.base.writableDatabase.execSQL("DELETE FROM $x")
-            for ((k, v) in listOf("hueleObd" to 0L, "hueleGps" to 0L, "tOlio" to 0L, "andKm" to 0.0, "tMotor" to 0L, "tFrenado" to 0L, "tFrenadoPie" to 0L, "huelePie" to 0L, "tOlioPie" to 0L, "tVista" to 0L, "descanso" to Nucleo.DESCANSO, "andando" to null, "reposo" to null, "tReposo" to 0L, "salida" to ArrayList<Any>(), "previos" to ArrayList<Any>(), "camino" to ArrayDeque<Any>(), "sondaLibre" to true, "tPie" to 0L, "enVehiculo" to false, "proyectando" to false, "pendientes" to ArrayList<Any>(), "pisada" to null, "despierta" to null, "anotada" to 0L, "tPila" to 0L, "tLatir" to 0L, "sueltoDesde" to 0L, "motor" to false, "paradoAMano" to false, "terminoSolo" to false)) poner(k, v); (leer("vistas") as MutableSet<*>).clear(); n.base.writableDatabase.execSQL("DELETE FROM auto"); n.base.writableDatabase.execSQL("DELETE FROM huella")
+            for ((k, v) in listOf("hueleObd" to 0L, "hueleGps" to 0L, "tOlio" to 0L, "andKm" to 0.0, "tMotor" to 0L, "tFrenado" to 0L, "tFrenadoPie" to 0L, "huelePie" to 0L, "tOlioPie" to 0L, "tVista" to 0L, "descanso" to Nucleo.DESCANSO, "andando" to null, "reposo" to null, "tReposo" to 0L, "atento" to 0L, "sordo" to 0L, "pausa" to 60_000L, "sale" to false, "salida" to ArrayList<Any>(), "previos" to ArrayList<Any>(), "camino" to ArrayDeque<Any>(), "sondaLibre" to true, "tPie" to 0L, "enVehiculo" to false, "proyectando" to false, "pendientes" to ArrayList<Any>(), "pisada" to null, "despierta" to null, "anotada" to 0L, "tPila" to 0L, "tLatir" to 0L, "sueltoDesde" to 0L, "motor" to false, "paradoAMano" to false, "terminoSolo" to false)) poner(k, v); (leer("vistas") as MutableSet<*>).clear(); n.base.writableDatabase.execSQL("DELETE FROM auto"); n.base.writableDatabase.execSQL("DELETE FROM huella")
             n.elegirAuto(n.base.guardarAuto(null, ContentValues().apply { put("nombre", "Rampage"); put("tanque", 55.0) })) }
         gps = 0.0; rpm = null; marcha = 0.0; for (f in Fuente.entries) n.datos.borrar(f)
     }
@@ -122,6 +122,21 @@ class InicioSoloTest {
         hace(Actividad.Que.QUIETO); vigila(1500, 0.0); val playa = hora; vigila(90, -3.5); assertEquals(auto, lat, 0.00001); vigila(40, 0.0); val sube = hora; vigila(40, 40.0)
         val v = n.viaje!!; assertTrue(v.vehiculo); assertEquals("empieza al subirse", sube.toDouble(), v.inicio.toDouble(), 8000.0); assertEquals(Paradas.metros(auto, -64.2, lat, -64.2) / 1000, v.km, 0.03)
         l = n.base.viajes(null).sortedBy { it["inicio"] as Long }; assertEquals(listOf(null, "PIE", "PIE"), l.map { it["modo"] }); assertEquals(0.07, l[2]["km"] as Double, 0.025); assertEquals(playa.toDouble(), (l[2]["inicio"] as Long).toDouble(), 30_000.0); assertTrue((l[2]["fin"] as Long) <= v.inicio)
+    }
+
+    /** El 31/12 el Redmi tuvo el GPS prendido 8 horas, y los trayectos eran menos de 3. */
+    @Test fun `quieto se apaga el GPS, y vuelve cuando el celu nota que se mueve`() {
+        val s = org.robolectric.Shadows.shadowOf(n.ctx as android.app.Application); s.grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION); en { n.acomodar() }; en { }
+        fun ritmo() = Rastreo.ritmo
+        fun sacude() { en { Nucleo::class.java.getDeclaredMethod("atender").apply { isAccessible = true }.invoke(n) }; en { } }
+        try {
+            assertEquals("sin sensor ni avisos de Android no hay otra que mirar", Rastreo.Ritmo.CIEGO, ritmo()); avisa(true); en { n.acomodar() }; en { }; assertEquals(Rastreo.Ritmo.QUIETO, ritmo()); en { Rastreo.conGps() }
+            vigila(3600, 0.0, 25.0); en { assertEquals("una hora quieto, sin GPS", 0L, Rastreo.conGps()) }
+            sacude(); assertEquals(Rastreo.Ritmo.ATENTO, ritmo()); vigila(130, 0.0); assertEquals("era en la casa", Rastreo.Ritmo.QUIETO, ritmo()); en { assertEquals(120_000.0, Rastreo.conGps().toDouble(), 8000.0) }
+            assertTrue("descansa antes de volver a escuchar", leer("sordo") as Long > android.os.SystemClock.elapsedRealtime())
+            vigila(600, 0.0); val la = lat; val sale = hora; sacude(); vigila(100, 40.0); val v = n.viaje!!; assertTrue(v.vehiculo); assertEquals("empieza donde estaba", la, n.base.puntos(v.id).first { it.lat != null }.lat!!, 0.0003); assertEquals(sale.toDouble(), v.inicio.toDouble(), 8000.0); assertEquals(Rastreo.Ritmo.VIAJE, ritmo())
+            vigila(ESPERA, 0.0); assertNull(n.viaje); assertEquals("recién llegó", Rastreo.Ritmo.ATENTO, ritmo()); vigila(400, 0.0); assertEquals(Rastreo.Ritmo.QUIETO, ritmo())
+        } finally { avisa(false); s.denyPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION); en { n.acomodar() }; en { } }
     }
 
     private fun alarma() { en { n.alarma() }; en { } }

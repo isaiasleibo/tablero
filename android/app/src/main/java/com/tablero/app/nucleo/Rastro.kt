@@ -40,7 +40,8 @@ object Rastro {
     private const val CORTE = 3 * 60_000L
     private fun m(a: Pisada, b: Pisada) = Paradas.metros(a.lat, a.lon, b.lat, b.lon)
 
-    fun guarda(u: Pisada?, p: Pisada): Boolean { val pr = p.precision ?: 0.0; return if (u == null || p.t - u.t >= MARCA) pr <= 500 else pr <= 60 && m(u, p) >= maxOf(15.0, pr * 0.7) }
+    /** Con [sale], recién avisaron que se mueve: hace falta un lugar bueno de ese momento, para saber de dónde salió. */
+    fun guarda(u: Pisada?, p: Pisada, sale: Boolean = false): Boolean { val pr = p.precision ?: 0.0; return if (sale && pr <= 35 && u != null && p.t - u.t >= 30_000) true else if (u == null || p.t - u.t >= MARCA) pr <= 500 else pr <= 60 && m(u, p) >= maxOf(15.0, pr * 0.7) }
 
     class Hallado(val ps: List<Pisada>, val modo: Modo)
     /** Los trayectos que hay entre una parada y otra, y desde cuándo hay que volver a mirar la próxima vez. */

@@ -1,5 +1,8 @@
 # Diseño
 
+- **En los días, casi nada de texto** (5.0.0, pedido de Isaías): en la lista van el día, los km y un dibujo con su número por cada forma de moverse (`Cuantos`), sin paradas, autos ni plata. Adentro, tres números y los trayectos; el auto de cada uno, sólo si ese día hubo más de uno. Lo demás, en «Más datos del día». No volver a sumar textos ahí.
+- **El logo**: `drawable/logo.xml` (color), `logo_mono.xml` (un solo color) e `ic_anduve` (avisos). Se eligió entre seis el 2/1/2027.
+
 - **El celu es una web con Capacitor** (`src/`, React y CSS) desde la 3.0.0: Isaías quiere controlar los estilos con HTML y CSS. Todos los estilos están en `src/estilos.css`; las piezas, en `piezas.jsx`; los mapas (MapLibre GL), en `mapas.jsx`. Entre la 2.0.0 y la 2.8.3 fue Compose: está en git. Donde estas notas nombren algo de Compose, el equivalente web conserva el nombre.
 - **Una clase de CSS nueva: antes, buscar que no exista.** Al pasar a CSS chocaron cuatro (`llena`, `barra`, `cabeza`, `adentro`).
 - `node pruebas/pantallas.mjs` saca todas las pantallas en `capturas/` (con `--mapas`, las calles de verdad; con un nombre, sólo ésas). La muestra está en `src/muestra.js`.
@@ -23,7 +26,7 @@
 - **La altura abarca al menos 50 metros** en todos los gráficos (pedido de Isaías): una zona llana no se dibuja como una montaña. Los demás datos del viaje tienen su mínimo en `RANGO` (`Detalle.jsx`).
 - **«Todos los datos» de un viaje** va plegado, por grupos, y cada dato se abre con su curva. Isaías pidió muchísimos datos, pero no a la vista.
 - **Viajes muestra días, no viajes.** Cada día lleva la foto de su recorrido (`FotoRecorrido`, se saca una vez y queda en la caché). Adentro: mapa, totales y, abajo de todo, los viajes con sus paradas.
-- **La repetición** (`Pelicula`, `Repetir`, `MapaPelicula`): avanza parejo según los km, dura entre 9 y 60 segundos, y en cada parada se detiene 1,6. `Pelicula` no sabe de mapas y tiene sus pruebas.
+- **La repetición** (`Pelicula`, `Repetir`, `MapaPelicula`): avanza parejo según los km, dura entre 9 y 60 segundos, y en cada parada se detiene 1,6 segundos de reloj a cualquier velocidad (`Pelicula.avanza`, 5.0.0). `Pelicula` no sabe de mapas y tiene sus pruebas.
 - **La cámara de la repetición** (4.4.0, `Lienzo`): «Seguir el punto» y «Zoom automático», siempre a la vista. Arrastrar el mapa suelta la primera y pellizcarlo, la segunda; el zoom automático sin seguir no tiene sentido, así que prenderlo prende las dos. Lo elegido con los botones queda guardado (`localStorage.camara`); lo de los dedos, no. Con un dedo en el mapa la cámara no se mueve: `jumpTo` corta el gesto. En pausa y ya acomodada, no dibuja.
 - **La barra de la repetición muestra una ventana del tiempo** (`ven`, en ms de la repetición): se acerca con las lupas o pellizcando, se corre desde la barrita de abajo, y reproduciendo pasa sola a la parte que sigue. Las cuentas, en `pelicula.js`. Lo toca todo `pruebas/repetir.mjs`.
 - Las listas van en grupos de tarjetas casi pegadas (`Lista` y `Fila`), como en los Ajustes de Android.

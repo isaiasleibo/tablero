@@ -123,7 +123,7 @@ object Nucleo {
     @Volatile var auto: Auto? = null; private set
     /** Lo que Android Auto dice del auto conectado, y si hay una sesión abierta. */
     @Volatile var autoConectado = false; private set
-    /** Android Auto conectado, aunque Tablero no esté abierta. Lo avisa el sistema. */
+    /** Android Auto conectado, aunque Anduve no esté abierta. Lo avisa el sistema. */
     @Volatile private var proyectando = false
     val conectado get() = (proyectando || autoConectado) && !mudo
     /** El auto mandaba su ubicación y dejó de hacerlo hace rato: se apagó, aunque Android Auto no lo haya avisado. */
@@ -337,7 +337,7 @@ object Nucleo {
 
     /* ---------- quién lo necesita prendido ---------- */
 
-    /** Tablero a la vista, en el celu o en el auto. Estar conectado a Android Auto no alcanza, salvo con la interfaz común, que no avisa. */
+    /** Anduve a la vista, en el celu o en el auto. Estar conectado a Android Auto no alcanza, salvo con la interfaz común, que no avisa. */
     private val aLaVista get() = mirando.any { it != "auto" || !ajustes.tactil }
     private var ultima: android.location.Location? = null; private var tUltima = -9999L
 
@@ -1056,7 +1056,7 @@ object Nucleo {
     }
 
     fun textoNotificacion(): Pair<String, String> {
-        val v = viaje ?: return if (cedido) "Graba otro celu" to "Este viaje ya lo está guardando el otro" else if (conectado) "Tablero" to "Conectado a Android Auto" else "Esperando que salgas" to "Tus trayectos se graban solos"
+        val v = viaje ?: return if (cedido) "Graba otro celu" to "Este viaje ya lo está guardando el otro" else if (conectado) "Anduve" to "Conectado a Android Auto" else "Esperando que salgas" to "Tus trayectos se graban solos"
         val min = ((pared() - v.inicio) / 60000).toInt()
         if (v.corte != null) return (if (v.origen == Origen.OBD) "Motor apagado" else "Android Auto desconectado") to "El viaje se cierra solo si no lo volvés a conectar"
         return when { v.modo == Modo.PIE -> "Grabando la caminata"; v.modo == Modo.BICI -> "Grabando la vuelta en bici"; else -> "Grabando el viaje" } to "${"%.1f".format(v.km).replace('.', ',')} km, $min min"

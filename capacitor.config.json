@@ -1,6 +1,6 @@
 {
   "appId": "com.tablero.app",
-  "appName": "Tablero",
+  "appName": "Anduve",
   "webDir": "dist",
   "android": {
     "backgroundColor": "#0E0F11"

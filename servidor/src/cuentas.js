@@ -45,7 +45,7 @@ export function vincular(e, g, juntar) {
     const otra = uno('SELECT cuenta FROM google WHERE sub=?', g.sub)?.cuenta; if (otra === e.cuenta) return;
     if (!otra) return void hace('INSERT INTO google VALUES(?, ?, ?, ?, ?)', g.sub, e.cuenta, g.email, g.nombre, Date.now());
     const n = uno("SELECT count(*) n FROM objeto WHERE cuenta=? AND tipo='viaje' AND borrado=0", otra).n;
-    if (!juntar) throw new Falla(409, `${g.email} ya tiene su propia cuenta de Tablero, con ${n} ${n === 1 ? 'viaje' : 'viajes'}.`, { juntar: true });
+    if (!juntar) throw new Falla(409, `${g.email} ya tiene su propia cuenta de Anduve, con ${n} ${n === 1 ? 'viaje' : 'viajes'}.`, { juntar: true });
     for (const o of todos('SELECT * FROM objeto WHERE cuenta=? ORDER BY rev', otra)) {
       if (uno('SELECT 1 FROM objeto WHERE cuenta=? AND tipo=? AND uid=?', e.cuenta, o.tipo, o.uid)) continue;
       const r = uno('UPDATE cuenta SET rev=rev+1 WHERE id=? RETURNING rev', e.cuenta).rev; hace('UPDATE objeto SET cuenta=?, rev=? WHERE cuenta=? AND tipo=? AND uid=?', e.cuenta, r, otra, o.tipo, o.uid);

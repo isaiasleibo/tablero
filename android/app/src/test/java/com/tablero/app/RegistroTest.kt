@@ -50,7 +50,8 @@ class RegistroTest {
         val t = r.getJSONArray("tramos"); assertEquals(9, t.length()); assertEquals(8.0, t.getJSONObject(3).getDouble("l100"), 0.4); assertEquals(filas.last().km!!, t.getJSONObject(8).getDouble("a"), 0.06)
         // Guardado: sobrevive al registro, y se va con el viaje. Sin nada de eso, sale de los puntos.
         val a = b.guardarAuto(null, android.content.ContentValues().apply { put("nombre", "Rampage") }); val v = b.abrirViaje(a, ini, false); b.actualizarViaje(v, android.content.ContentValues().apply { put("fin", ini + 374_000); put("km", km) }); Registro.datosDe(v).apply { parentFile!!.mkdirs(); writeText((listOf(cols) + l).joinToString("\n")) }
-        Detalle.ponerAlDia(c); Registro.datosDe(v).delete(); assertTrue(Detalle.de(c, v)!!.getJSONObject("datos").has("cv")); assertTrue(Detalle.guardado(c, v)!!.size < 12_000); Registro.borrar(v)
+        // Otra prueba pudo dejar el resumen de un viaje con el mismo número.
+        Detalle.borrar(c, v); Detalle.ponerAlDia(c); Registro.datosDe(v).delete(); assertTrue(Detalle.de(c, v)!!.getJSONObject("datos").has("cv")); assertTrue(Detalle.guardado(c, v)!!.size < 12_000); Registro.borrar(v)
         b.guardarPuntos(v, List(60) { com.tablero.app.datos.Punto(ini + it * 5000L, -31.4, -64.2, 40.0, 400.0 + it, null, null, 0.0) }); val p = Detalle.de(c, v)!!; assertFalse(p.getBoolean("completo")); assertEquals(459.0, p.getJSONObject("datos").getJSONObject("altura").getDouble("max"), 0.0); assertTrue(p.getJSONArray("tramos").length() > 2)
         assertEquals(0, Detalle.calcular(emptyList(), false).optJSONObject("datos")?.length() ?: 0)
         b.borrarViaje(v)

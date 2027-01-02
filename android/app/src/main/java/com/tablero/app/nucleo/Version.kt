@@ -10,7 +10,7 @@ import java.net.URL
  * KingInstaller. No manda nada de la persona.
  */
 object Version {
-    private const val REPO = "isaiasleibo/tablero"; private const val CADA = 12 * 3600_000L
+    private const val REPO = "isaiasleibo/anduve"; private const val CADA = 12 * 3600_000L
     class Nueva(val numero: String, val url: String, val notas: String)
     private fun p(c: Context) = c.getSharedPreferences("version", Context.MODE_PRIVATE)
     @Volatile private var pidiendo = false
@@ -30,7 +30,7 @@ object Version {
     fun ya(c: Context) {
         val x = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
         try {
-            x.connectTimeout = 10_000; x.readTimeout = 10_000; x.setRequestProperty("Accept", "application/vnd.github+json"); x.setRequestProperty("User-Agent", "Tablero")
+            x.connectTimeout = 10_000; x.readTimeout = 10_000; x.setRequestProperty("Accept", "application/vnd.github+json"); x.setRequestProperty("User-Agent", "Anduve")
             if (x.responseCode != 200 && x.responseCode != 404) error("contestó ${x.responseCode}")
             val n = if (x.responseCode == 404) null else leer(x.inputStream.bufferedReader().readText())
             p(c).edit().putLong("visto", System.currentTimeMillis()).putString("numero", n?.numero).putString("url", n?.url).putString("notas", n?.notas).apply()

@@ -27,7 +27,7 @@ function Entrar({ google, clave }) {
     s.onload = () => { window.google.accounts.id.initialize({ client_id: google, callback: (x) => entrar({ token: x.credential }) }); window.google.accounts.id.renderButton(r.current, { size: 'large', width: Math.min(340, innerWidth - 48), locale: 'es' }); };
     document.head.append(s);
   }, []);
-  return <main className="entrar"><div className="entrar-caja"><Icono n="tablero" t={60} style={{ color: 'var(--turquesa)', margin: '0 auto' }} /><h1 className="t-enorme">Tablero</h1>
+  return <main className="entrar"><div className="entrar-caja"><Icono n="anduve" t={60} style={{ color: 'var(--turquesa)', margin: '0 auto' }} /><h1 className="t-enorme">Anduve</h1>
     {clave && <form onSubmit={(x) => { x.preventDefault(); const d = new FormData(x.currentTarget); entrar({ usuario: d.get('usuario'), clave: d.get('clave') }); }}>
       <label className="campo"><span className="caja"><span className="etiqueta">Usuario</span><span className="renglon"><input name="usuario" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck="false" required autoFocus /></span></span></label>
       <label className="campo"><span className="caja"><span className="etiqueta">Contraseña</span><span className="renglon"><input name="clave" type={ve ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" required /><button type="button" className="t-chico gris" onClick={() => ver(!ve)}>{ve ? 'Ocultar' : 'Ver'}</button></span></span></label>
@@ -38,7 +38,7 @@ function Entrar({ google, clave }) {
 /** Quiénes hay. El que anduvo último, primero. */
 function Costado({ cs, cual, alElegir, tema, alTema, yo }) {
   const [b, pon] = useState(''), l = cs.filter((c) => `${c.nombre} ${c.mails.join(' ')}`.toLowerCase().includes(b.toLowerCase().trim()));
-  return <aside className="costado"><header><button className="marca-panel" onClick={() => alElegir(null)}><Icono n="tablero" t={30} style={{ color: 'var(--turquesa)' }} /><span className="t-titulo">Tablero</span></button><Redonda icono="tema" d="Cambiar el tema" onClick={alTema} /></header>
+  return <aside className="costado"><header><button className="marca-panel" onClick={() => alElegir(null)}><Icono n="anduve" t={30} style={{ color: 'var(--turquesa)' }} /><span className="t-titulo">Anduve</span></button><Redonda icono="tema" d="Cambiar el tema" onClick={alTema} /></header>
     {cs.length > 5 && <input className="buscar" placeholder="Buscar" aria-label="Buscar" value={b} onChange={(e) => pon(e.target.value)} />}
     <nav><button className={`quien toca ${cual ? '' : 'si'}`} onClick={() => alElegir(null)}><span className="cara resumen"><Icono n="graficos" t={22} /></span><span className="crece"><b>Resumen</b><span className="explica">{cs.length} {cs.length === 1 ? 'cuenta' : 'cuentas'}</span></span></button>
       {l.map((c) => <button key={c.id} className={`quien toca ${c.id === cual ? 'si' : ''}`} onClick={() => alElegir(c.id)}><Cara c={c} /><span className="crece"><b>{c.nombre}</b><span className="explica">{!c.comparte ? 'No comparte sus registros' : c.ultimo ? `${num(c.viajes)} viajes, ${num(c.km)} km` : 'Sin viajes'}</span></span>{Date.now() - c.visto < 15 * 60_000 && <i className="aca" title="Conectado hace poco" />}</button>)}

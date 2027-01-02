@@ -132,8 +132,8 @@ class NucleoTest {
 
     @Test fun `una versión nueva`() {
         assertTrue(Version.mayor("3.10.0", "3.9.9")); assertTrue(Version.mayor("3.5.1", "3.5")); assertFalse(Version.mayor("3.5.0", "3.5")); assertFalse(Version.mayor("3.4.9", "3.5.0"))
-        fun j(tag: String, url: String) = """{"tag_name":"$tag","body":"- Algo","assets":[{"browser_download_url":"https://github.com/isaiasleibo/tablero/releases/download/$tag/notas.txt"},{"browser_download_url":"$url"}]}"""
-        val u = "https://github.com/isaiasleibo/tablero/releases/download/v9.1.0/Tablero-9.1.0.apk"; val v = Version.leer(j("v9.1.0", u))!!; assertEquals("9.1.0", v.numero); assertEquals(u, v.url); assertNull(Version.leer(j("v9.1.0", "https://otro.com/x.apk"))); assertNull(Version.leer(j("prueba", u)))
+        fun j(tag: String, url: String) = """{"tag_name":"$tag","body":"- Algo","assets":[{"browser_download_url":"https://github.com/isaiasleibo/anduve/releases/download/$tag/notas.txt"},{"browser_download_url":"$url"}]}"""
+        val u = "https://github.com/isaiasleibo/anduve/releases/download/v9.1.0/Anduve-9.1.0.apk"; val v = Version.leer(j("v9.1.0", u))!!; assertEquals("9.1.0", v.numero); assertEquals(u, v.url); assertNull(Version.leer(j("v9.1.0", "https://otro.com/x.apk"))); assertNull(Version.leer(j("prueba", u)))
     }
 
     @Test fun clima() {

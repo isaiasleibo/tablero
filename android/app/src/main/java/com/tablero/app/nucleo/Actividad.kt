@@ -16,7 +16,7 @@ import com.google.android.gms.location.*
 
 /**
  * Qué está haciendo la persona, según Android: si va en un vehículo, camina o está quieta. Lo deduce el celu con sus
- * sensores de bajo consumo, sin la ubicación, y despierta a Tablero sólo cuando cambia, aunque esté cerrado. Suele tardar
+ * sensores de bajo consumo, sin la ubicación, y despierta a Anduve sólo cuando cambia, aunque esté cerrado. Suele tardar
  * entre uno y tres minutos. Sin el permiso, o sin los servicios de Google, queda el sensor de movimiento de [Olfato].
  */
 object Actividad {

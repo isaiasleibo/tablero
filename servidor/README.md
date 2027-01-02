@@ -1,4 +1,4 @@
-# El servidor de Tablero
+# El servidor de Anduve
 
 Guarda los viajes, los autos y las cargas de cada cuenta, y los pasa entre sus celus. Node 24 y SQLite, sin nada más que instalar aparte de la librería de Google.
 

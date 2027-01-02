@@ -170,7 +170,7 @@ class Puente : Plugin() {
     @PluginMethod fun aguja(c: PluginCall) = fondo(c) { Registro.aguja(c.getInt("octavos")!!.coerceIn(0, 8)) }
     @PluginMethod fun ponerWidget(c: PluginCall) = c.probar {
         val m = context.getSystemService(AppWidgetManager::class.java)
-        if (!m.isRequestPinAppWidgetSupported || !m.requestPinAppWidget(ComponentName(context, WidgetCarga::class.java), null, null)) throw Aviso("Agregalo a mano: mantené apretada la pantalla de inicio, Widgets, Tablero.")
+        if (!m.isRequestPinAppWidgetSupported || !m.requestPinAppWidget(ComponentName(context, WidgetCarga::class.java), null, null)) throw Aviso("Agregalo a mano: mantené apretada la pantalla de inicio, Widgets, Anduve.")
     }
     /** Enfocar un campo sin que la persona lo toque no abre el teclado: hay que pedirlo. */
     @PluginMethod fun teclado(c: PluginCall) { activity.runOnUiThread { bridge.webView.requestFocus(); context.getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(bridge.webView, 0) }; c.resolve() }
@@ -263,9 +263,9 @@ class Puente : Plugin() {
                 abrirApp()
     }
     private fun textoMarca() = when (Build.MANUFACTURER.lowercase()) {
-        "xiaomi", "redmi", "poco" -> "En «Inicio automático» activá Tablero. Después, en la información de la app: Batería, «Sin restricciones». Y en Recientes, mantené apretada Tablero y tocá el candado."
-        "huawei", "honor" -> "En «Inicio de aplicaciones», poné Tablero en manual y activá las tres opciones."
-        "samsung" -> "En Batería, «Límites de uso en segundo plano», agregá Tablero a «Apps que nunca se suspenden»."
+        "xiaomi", "redmi", "poco" -> "En «Inicio automático» activá Anduve. Después, en la información de la app: Batería, «Sin restricciones». Y en Recientes, mantené apretada Anduve y tocá el candado."
+        "huawei", "honor" -> "En «Inicio de aplicaciones», poné Anduve en manual y activá las tres opciones."
+        "samsung" -> "En Batería, «Límites de uso en segundo plano», agregá Anduve a «Apps que nunca se suspenden»."
         else -> "En la información de la app, dejá la batería sin restricciones."
     }
 

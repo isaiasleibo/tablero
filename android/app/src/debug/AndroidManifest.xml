@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Sólo en la copia de prueba: su nombre, y la ventana de cargas abierta desde afuera para poder probarla con adb. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <application android:label="Tablero prueba" tools:replace="android:label">
+    <application android:label="Anduve prueba" tools:replace="android:label">
         <activity android:name=".VentanaCarga" android:exported="true" tools:replace="android:exported" />
     </application>
 </manifest>

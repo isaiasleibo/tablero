@@ -16,7 +16,7 @@ import com.tablero.app.nucleo.Fuente
 import com.tablero.app.nucleo.Nucleo
 
 /**
- * Lo que se sabe del auto con la interfaz táctil. Anda con Tablero cerrado: alcanza con que esté Android Auto. Pero a
+ * Lo que se sabe del auto con la interfaz táctil. Anda con Anduve cerrado: alcanza con que esté Android Auto. Pero a
  * esta puerta Android Auto le da poco: qué auto es y la brújula. La velocidad, la ubicación, el combustible y el
  * odómetro son sólo para [ServicioAuto] (probado pidiendo los 32 sensores): acá salen del OBD2 y del GPS del celu.
  */

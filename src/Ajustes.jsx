@@ -34,7 +34,7 @@ export function LosAjustes({ f }) {
       <Fila nombre="Terminar al apagar el auto" detalle={`${ESPERAS.find((x) => x[0] === aj.espera)?.[1] ?? `A los ${aj.espera} min`}. Si lo volvés a prender antes, sigue el mismo viaje`} icono="detener" onClick={() => pon('espera')} />
     </Lista>
     <Lista titulo="Cargas de nafta"><Fila nombre="Widget para anotar cargas" detalle="En la pantalla de inicio del celu" icono="widget" onClick={() => a.hacer(() => tablero.ponerWidget())} /></Lista>
-    <Lista titulo="Android Auto" pie="Si Tablero no aparece en el auto, apagala: vuelve la de siempre, que tarda más en responder pero anda en todos y lee la velocidad que comparte el auto. Después de cambiarla, volvé a conectar el celu."><FilaLlave nombre="Interfaz táctil" detalle="Responde al instante" icono="auto" si={aj.tactil} onCambio={(x) => a.ajustar('tactil', x)} /></Lista>
+    <Lista titulo="Android Auto" pie="Si Anduve no aparece en el auto, apagala: vuelve la de siempre, que tarda más en responder pero anda en todos y lee la velocidad que comparte el auto. Después de cambiarla, volvé a conectar el celu."><FilaLlave nombre="Interfaz táctil" detalle="Responde al instante" icono="auto" si={aj.tactil} onCambio={(x) => a.ajustar('tactil', x)} /></Lista>
     <Lista titulo="Cuenta"><Fila nombre={f.nube.hay ? f.nube.mail ?? 'Tu cuenta' : 'Tus viajes en varios celus'} detalle={f.nube.hay ? f.nube.error ?? 'Sincronizada' : 'Entrando con Google. Es optativo'} icono="nube" tono={f.nube.error ? 'var(--naranja)' : undefined} onClick={() => a.abrir('cuenta')} /></Lista>
     <Lista titulo="App" pie={`${f.nube.hay ? '' : 'Todo se guarda sólo en este celu. '}Mapas de OpenFreeMap, con datos de OpenStreetMap.`}>
       <Fila nombre="Permisos" detalle={faltan.length ? `Faltan ${faltan.length}: ${faltan.map((x) => x.nombre).join(', ')}` : 'Todos dados'} icono="escudo" tono={faltan.length ? 'var(--naranja)' : 'var(--verde)'} onClick={() => a.abrir('permisos')} />
@@ -98,7 +98,7 @@ export function LasNotificaciones() {
       {!aj.siempre && !aj.avisoEspera && falta('actividad') && <Fila nombre="Falta «Actividad física»" detalle="Sin ese permiso y con la espera oculta, se pueden perder viajes. Tocá para darlo" icono="aviso" tono="var(--naranja)" onClick={() => a.pedir('actividad')} />}
     </Lista>
     <Lista titulo="En la pantalla del auto"><FilaLlave nombre="Carteles" detalle="Aparecen un momento. Por ejemplo, si se corta el OBD2" icono="auto" si={aj.cartelesAuto} onCambio={(x) => a.ajustar('cartelesAuto', x)} /></Lista>
-    <Lista><Fila nombre="Notificaciones en Android" detalle="Los ajustes del celu para Tablero" icono="celu" onClick={() => a.hacer(() => tablero.abrirAjuste({ cual: 'avisos' }))} /></Lista>
+    <Lista><Fila nombre="Notificaciones en Android" detalle="Los ajustes del celu para Anduve" icono="celu" onClick={() => a.hacer(() => tablero.abrirAjuste({ cual: 'avisos' }))} /></Lista>
     {elige && <Elegir titulo={elegibles[elige][0]} texto={elegibles[elige][1]} l={MODOS} cual={aj[elige]} alCerrar={() => pon('')} alElegir={(x) => a.ajustar(elige, x)} />}
   </Pagina>;
 }

@@ -187,9 +187,10 @@ class InicioSoloTest {
     }
 
     @Test fun `si el GPS se calla, sigue con la otra ubicación`() {
-        en { n.sensores.prender(false) }; org.robolectric.Shadows.shadowOf(n.ctx as android.app.Application).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION); en { n.sensores.prender(true); n.datos.borrar(Fuente.GPS) }
+        // Con la app a la vista: si no, el GPS se vuelve a apagar solo entre una ubicación y la otra.
+        en { n.mirar("prueba", true); n.sensores.prender(false) }; org.robolectric.Shadows.shadowOf(n.ctx as android.app.Application).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION); en { n.sensores.prender(true); n.datos.borrar(Fuente.GPS) }
         ShadowSystemClock.advanceBy(Duration.ofSeconds(10)); fun llega(p: Float) = en { n.rastro(android.location.Location("x").apply { latitude = -31.5; longitude = -64.2; accuracy = p; speed = 5f; elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos() }) }
-        llega(400f); assertNull("muy imprecisa", n.datos.valor(Clave.LATITUD)); llega(12f); assertEquals(-31.5, n.datos.valor(Clave.LATITUD)!!, 0.0); assertEquals(18.0, n.datos.valor(Clave.VELOCIDAD)!!, 0.1); en { n.sensores.prender(false) }
+        llega(400f); assertNull("muy imprecisa", n.datos.valor(Clave.LATITUD)); llega(12f); assertEquals(-31.5, n.datos.valor(Clave.LATITUD)!!, 0.0); assertEquals(18.0, n.datos.valor(Clave.VELOCIDAD)!!, 0.1); en { n.mirar("prueba", false); n.sensores.prender(false) }
     }
 
     @Test fun `con un solo auto, Android Auto en uno prestado no se anota como propio`() {

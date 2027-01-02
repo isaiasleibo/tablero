@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AvisoCaja, Bloque, Boton, Chapa, Cifras, Contando, Curva, Datos, Encabezado, Explica, Icono, Nivel, Numero, Opciones, Redonda, Rollo, usarAndar, usarAparece, usarCada, usarPedido } from './piezas.jsx';
 import { FotoRecorrido, MapaVivo } from './mapas.jsx';
-import { aPie, conQue, contar, iconoDe, usarAutos } from './autos.jsx';
+import { aPie, conQue, iconoDe, usarAutos } from './autos.jsx';
 import { cardinal, dia, duracion, hora, num, plata, reloj } from './lib/formato.js';
 import { CLAVES, tablero } from './lib/puente.js';
 
@@ -52,7 +52,7 @@ function Panel({ f, u, activa }) {
   const giro = useRef(r ?? 0); if (r != null) { const x = ((((r - giro.current) % 360) + 540) % 360) - 180; if (Math.abs(x) >= 2) giro.current += x; }   // con menos, es el sensor que tiembla
   const prom = [`Promedio`, num(f.promedio?.valor, 1), `${U}/100`];
   return <>
-    {u ? <div key="dia" className="cabeza-dia fila-h"><button className="crece" onClick={() => a.abrir('dia', { ids: u.ids, hoy: u.dia === 'Hoy' })}><h1 className="t-enorme">{u.dia}</h1><Explica><Contando v={u.vs.reduce((s, x) => s + x.km, 0)} dec={1} /> km, {contar(u.vs)}</Explica></button>{u.tramos.length > 0 && <Redonda icono="play" d="Ver recorrido" t={56} llena onClick={() => a.abrir('repetir', { ids: u.ids })} />}</div>
+    {u ? <div key="dia" className="cabeza-dia fila-h"><button className="crece" onClick={() => a.abrir('dia', { ids: u.ids, hoy: u.dia === 'Hoy' })}><h1 className="t-enorme">{u.dia}</h1><Explica><Contando v={u.vs.reduce((s, x) => s + x.km, 0)} dec={1} /> km</Explica></button>{u.tramos.length > 0 && <Redonda icono="play" d="Ver recorrido" t={56} llena onClick={() => a.abrir('repetir', { ids: u.ids })} />}</div>
       : <div key="vel" className="cabeza-dia fila-h" style={{ alignItems: 'flex-end' }}>
         <div className="crece fila-h" style={{ alignItems: 'baseline' }}><span className={`numero velocidad ${v ? 'graba' : ''} ${vel == null ? 'sin' : ''}`}><Cifras t={num(vel)} /></span><span className="t-medio gris" style={{ marginLeft: 8 }}>km/h</span></div>
         {v && <div className="fin" style={{ paddingBottom: 18 }}><div className="fila-h" style={{ justifyContent: 'flex-end' }}><i className="vivo-punto" /><span className="numero" style={{ fontSize: 22 }}><Cifras t={reloj(f.hora - v.inicio)} /></span></div><span className="numero" style={{ fontSize: 22 }}><Cifras t={num(v.km, 1)} /><small style={{ fontSize: 13 }}>km</small></span></div>}

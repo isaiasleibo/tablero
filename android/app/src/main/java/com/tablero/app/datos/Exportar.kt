@@ -10,7 +10,7 @@ object Exportar {
     private fun n(v: Double?, d: Int) = if (v == null) "" else String.format(Locale.US, "%.${d}f", v)
 
     fun gpx(nombre: String, ps: List<Punto>): String = buildString {
-        append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"Tablero\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+        append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"Anduve\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
         append("<trk><name>").append(nombre.replace("&", "&amp;").replace("<", "&lt;")).append("</name><trkseg>\n")
         for (p in ps) if (p.lat != null && p.lon != null) {
             append("<trkpt lat=\"${n(p.lat, 6)}\" lon=\"${n(p.lon, 6)}\">")

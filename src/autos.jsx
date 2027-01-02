@@ -1,4 +1,4 @@
-import { usarAndar, usarPedido } from './piezas.jsx';
+import { Icono, usarAndar, usarPedido } from './piezas.jsx';
 import { tablero } from './lib/puente.js';
 
 /** Los autos de la persona. Con uno solo no hace falta decir en cuál: nada de esto se ve. */
@@ -14,7 +14,7 @@ export const iconoDe = (v) => (v.modo === 'PIE' ? 'pie' : v.modo === 'BICI' ? 'b
 /** Para elegir qué ver: la clave de cada viaje, y las que hay entre ésos, los autos primero. */
 export const grupoDe = (v) => (aPie(v) ? v.modo : v.auto ?? 'SIN');
 export const gruposDe = (vs, autos) => { const hay = new Set(vs.map(grupoDe)); return [...autos.filter((x) => hay.has(x.id)), ...[['SIN', 'No identificado'], ['PIE', 'A pie'], ['BICI', 'En bici']].filter(([k]) => hay.has(k)).map(([id, nombre]) => ({ id, nombre }))]; };
-/** «Rampage», «Rampage y a pie»: con qué se hicieron esos viajes, sin repetir. */
-export const nombresDe = (vs) => { const l = [...new Set(vs.map(conQue))].map((x, i) => (i && x !== vs.find((v) => v.autoNombre === x)?.autoNombre ? x[0].toLowerCase() + x.slice(1) : x)); return l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} y ${l.at(-1)}`; };
 /** «2 viajes y 1 caminata». */
 export const contar = (vs) => { const l = [[vs.filter((v) => !aPie(v)).length, 'viaje', 'viajes'], [vs.filter((v) => v.modo === 'PIE').length, 'caminata', 'caminatas'], [vs.filter((v) => v.modo === 'BICI').length, 'vuelta en bici', 'vueltas en bici']].filter((x) => x[0]).map(([n, u, m]) => `${n} ${n === 1 ? u : m}`); return l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} y ${l.at(-1)}`; };
+/** Lo mismo, sin palabras: el dibujo de cada forma de moverse y cuántas veces. */
+export const Cuantos = ({ vs }) => <span className="cuantos" role="img" aria-label={contar(vs)}>{[['auto', (v) => !aPie(v)], ['pie', (v) => v.modo === 'PIE'], ['bici', (v) => v.modo === 'BICI']].map(([ic, es]) => [ic, vs.filter(es).length]).filter(([, n]) => n).map(([ic, n]) => <span key={ic}><Icono n={ic} t={17} />{n}</span>)}</span>;

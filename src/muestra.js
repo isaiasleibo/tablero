@@ -25,7 +25,7 @@ const equipos = [['OBDII', 1, 1, 1], ['Mi parlante', 1], ['TV Samsung', 1], ['Au
 let buscaHasta = 0;
 
 const m = {
-  arranque: () => ({ claves, ventana: si('ventana'), marca: 'En «Inicio automático» activá Tablero. Después, en la información de la app: Batería, «Sin restricciones». Y en Recientes, mantené apretada Tablero y tocá el candado.', ajustes: { ...aj } }),
+  arranque: () => ({ claves, ventana: si('ventana'), marca: 'En «Inicio automático» activá Anduve. Después, en la información de la app: Batería, «Sin restricciones». Y en Recientes, mantené apretada Anduve y tocá el candado.', ajustes: { ...aj } }),
   estado: () => ({
     datos: datos(), hora: Date.now(), conectado: grabando, marca: 'Ram', modelo: 'Rampage', anio: 2024, combustible: 'nafta', auto: hayAuto ? auto : null, simulado: false, rango: aj.rango, tema: aj.tema, correccion: aj.correccion,
     obd: grabando ? { estado: 'CONECTADO', texto: 'Conectado', detalle: 'ELM327 v2.1', protocolo: 'ISO 15765-4 (CAN 29/500)', soportados: 38, equipo: 'OBDII' } : { estado: 'DESCONECTADO', texto: 'Desconectado', detalle: 'Apagado', soportados: 0, equipo: null },

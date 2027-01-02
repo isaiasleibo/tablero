@@ -48,7 +48,7 @@ class Servicio : Service() {
     private fun aviso(): Notification {
         val (titulo, texto) = Nucleo.textoNotificacion()
         val fijo = PendingIntent.FLAG_IMMUTABLE
-        return Notification.Builder(this, "viaje").setSmallIcon(R.drawable.ic_tablero).setContentTitle(titulo).setContentText(texto)
+        return Notification.Builder(this, "viaje").setSmallIcon(R.drawable.ic_anduve).setContentTitle(titulo).setContentText(texto)
             .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setCategory(Notification.CATEGORY_SERVICE)
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), fijo)).apply {
                 // La cuenta regresiva la lleva Android, segundo a segundo.

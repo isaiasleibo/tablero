@@ -55,3 +55,11 @@ test('entre dos trayectos: lo parado, y lo que no se sabe', () => {
   a.deepEqual(v(partes(0, 60 * M, [])), [[0, 60, false]]); a.deepEqual(v(partes(0, 60 * M, [h(20, 30)])), [[0, 20, false], [20, 30, true], [30, 60, false]]); a.deepEqual(v(partes(0, 60 * M, [h(1, 59)])), [[1, 59, true]]);
   a.deepEqual(v(partes(0, 60 * M, [h(-5, 10), h(50, 90)])), [[0, 10, true], [10, 50, false], [50, 60, true]]); a.deepEqual(v(partes(60 * M, undefined, [h(10, 20), h(80, 90)])), [[80, 90, true]]); a.deepEqual(v(partes(0, M, [])), [[0, 1, false]]);
 });
+test('cada parada dura lo mismo a cualquier velocidad', () => {
+  const p = new Pelicula([viaje(0, 20, -31.4), viaje(80 * 60000, 10, -31.38), viaje(160 * 60000, 10, -31.37)]); a.equal(p.paradas.length, 2);
+  for (const r of [0.25, 1, 4, 8]) for (const paso of [7, 16.7, 100]) {
+    const quieto = [0, 0]; let t = 0, reloj = 0; while (t < p.dura) { t = p.avanza(t, paso, r); reloj += paso; const q = p.en(t).parada; if (q) quieto[q.numero - 1] += paso; }
+    for (const x of quieto) a.ok(Math.abs(x - PAUSA) <= 2 * paso, `${r}x: ${x}`);
+    a.ok(Math.abs(reloj - ((p.dura - 2 * PAUSA) / r + 2 * PAUSA)) <= 2 * paso);
+  }
+});

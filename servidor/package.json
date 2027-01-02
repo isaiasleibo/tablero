@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Las cuentas de Tablero: guarda los viajes de cada una y los pasa entre sus celus.",
+  "description": "Las cuentas de Anduve: guarda los viajes de cada una y los pasa entre sus celus.",
   "scripts": { "start": "node src/index.js", "test": "node --test pruebas/*.test.js" },
   "engines": { "node": ">=24" },
   "dependencies": { "google-auth-library": "^10.5.0" }

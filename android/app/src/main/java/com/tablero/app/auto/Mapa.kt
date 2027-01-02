@@ -90,7 +90,7 @@ class Mapa(ctx: Context) {
         val u = URL("https://tile.openstreetmap.org/$c.png").openConnection() as HttpURLConnection
         try {
             // OpenStreetMap pide que cada app diga cuál es.
-            u.setRequestProperty("User-Agent", "Tablero/1.4 (Android; com.tablero.app)"); u.connectTimeout = 6000; u.readTimeout = 8000
+            u.setRequestProperty("User-Agent", "Anduve/1.4 (Android; com.tablero.app)"); u.connectTimeout = 6000; u.readTimeout = 8000
             if (u.responseCode != 200) throw java.io.IOException("Mapa: ${u.responseCode}")
             val t = File(carpeta, f.name + ".tmp"); u.inputStream.use { i -> t.outputStream().use { i.copyTo(it) } }; t.renameTo(f)
         } finally { u.disconnect() }

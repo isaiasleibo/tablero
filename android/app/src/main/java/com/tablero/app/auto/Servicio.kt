@@ -26,7 +26,7 @@ class Sesion : Session() {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onCreate(owner: LifecycleOwner) {
                 Nucleo.iniciar(carContext)
-                Nucleo.sesionAuto(true); Registro.evento("Tablero abierto en el auto, interfaz de Android Auto")
+                Nucleo.sesionAuto(true); Registro.evento("Anduve abierto en el auto, interfaz de Android Auto")
                 Nucleo.alAvisar += alAvisar
                 lector = LectorAuto(carContext).also { it.arrancar() }
             }

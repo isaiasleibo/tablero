@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compila Tablero y deja tablero.apk en la raíz. Requiere Node, JDK 21, el SDK de Android y Brave o Chrome (NAVEGADOR=…).
+# Compila Anduve y deja anduve.apk en la raíz. Requiere Node, JDK 21, el SDK de Android y Brave o Chrome (NAVEGADOR=…).
 # Se firma con la clave de depuración de esta PC (~/.android/debug.keystore): con otra, no se actualiza encima.
 set -e
 cd "$(dirname "$0")"
@@ -12,6 +12,6 @@ npm test --silent > /dev/null; (cd servidor && npm test --silent > /dev/null); n
 node pruebas/pantallas.mjs & P=$!
 (cd android && ./gradlew --console=plain -q testDebugUnitTest assembleRelease)
 wait $P
-cp android/app/build/outputs/apk/release/app-release.apk tablero.apk
-"$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)apksigner" verify tablero.apk
-echo "Listo: $PWD/tablero.apk ($(du -h tablero.apk | cut -f1))"
+cp android/app/build/outputs/apk/release/app-release.apk anduve.apk
+"$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)apksigner" verify anduve.apk
+echo "Listo: $PWD/anduve.apk ($(du -h anduve.apk | cut -f1))"

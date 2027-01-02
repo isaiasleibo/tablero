@@ -164,3 +164,5 @@ svg { display: block; flex: none; }
 .etapa.sin-datos > .via i { opacity: .45; background: repeating-linear-gradient(var(--gris) 0 4px, transparent 4px 9px); } .etapa.sin-datos > .via b { background: var(--fondo); box-shadow: inset 0 0 0 2.5px var(--gris), 0 0 0 3.5px var(--fondo); } .rato-mapa { position: relative; height: 150px; margin-bottom: 8px; border-radius: 16px; overflow: hidden; background: var(--caja); }
 .etapa.ahora > .via i { background: linear-gradient(var(--turquesa), transparent); }
 .elige { display: grid; gap: 12px; margin-top: 20px; } .elige > button { text-align: left; padding: 16px 18px; border-radius: 16px; background: var(--caja); box-shadow: inset 0 0 0 1.5px transparent; } .elige > .si { box-shadow: inset 0 0 0 1.5px var(--turquesa); }
+.cuantos { display: flex; gap: 12px; margin-top: 4px; color: var(--gris); font-size: 14px; }
+.cuantos span { display: inline-flex; align-items: center; gap: 5px; }

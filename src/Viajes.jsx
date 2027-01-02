@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Bloque, Boton, Chapa, Contando, Curva, Datos, Encabezado, Explica, Fila, Hoja, Icono, Linea, Lista, Numero, Pregunta, Redonda, Rollo, Titulo, Vacio, usarAndar, usarPedido, usarVisto } from './piezas.jsx';
 import { Dibujado, FotoRecorrido, MapaPelicula, MapaRecorrido, MapaVivo } from './mapas.jsx';
 import { Velo, val } from './Inicio.jsx';
-import { CualAuto, SIN_AUTO, aPie, conQue, contar, grupoDe, gruposDe, iconoDe, nombresDe, usarAutos } from './autos.jsx';
+import { Cuantos, CualAuto, SIN_AUTO, aPie, conQue, grupoDe, gruposDe, iconoDe, usarAutos } from './autos.jsx';
 import { MasDatos } from './Detalle.jsx';
 import { dia, duracion, hora, num, plata, reloj } from './lib/formato.js';
 import { partes } from './lib/dia.js';
@@ -13,16 +13,14 @@ const suma = (l, f) => l.reduce((s, x) => s + (f(x) ?? 0), 0);
 export const costo = (v) => (v.litros != null && v.precio != null ? v.litros * v.precio : null);
 export const l100 = (v) => (v.litros != null && v.km > 0 ? (v.litros / v.km) * 100 : null);
 const paradas = (n) => (n === 0 ? 'Sin paradas' : n === 1 ? '1 parada' : `${n} paradas`);
-/** «Viernes 25 de diciembre» no entra en un renglón al lado de los km. */
-const corto = (d) => (d.includes(' ') ? d.slice(0, 3) + d.slice(d.indexOf(' ')) : d);
+/** «Viernes 25 de diciembre» no entra en un renglón al lado de los km, y el año sobra si es de hace poco. */
+const corto = (d0, t) => { const d = Date.now() - t < 300 * 86_400_000 ? d0.replace(/ de \d{4}$/, '') : d0; return /^\p{L}+ /u.test(d) ? d.slice(0, 3) + d.slice(d.indexOf(' ')) : d; };
 const clave = (vs) => vs.map((v) => `${v.id}-${v.fin}`).join();
 /** Las paradas del día: entre un viaje y otro, y las de más de diez minutos adentro de uno. */
 const dentro = (vs) => vs.flatMap((v) => v.paradas ?? []), cuantasParadas = (vs) => vs.length - 1 + dentro(vs).length, lugares = (vs) => dentro(vs).map((p) => [p.lat, p.lon]);
 const quieto = (v) => suma(v.paradas ?? [], (p) => p.hasta - p.desde);
-const cuantos = (vs) => { const n = cuantasParadas(vs), p = n > 0 ? `, ${paradas(n).toLowerCase()}` : ''; return `${contar(vs)}${p}${vs.length === 1 && vs[0].simulado ? ', de prueba' : ''}`; };
 /** Lo que salió, si de todos se sabe: con el precio de algunos, la suma parecía la del día entero. */
 const conPrecio = (vs) => { const l = vs.filter((v) => v.litros != null); return l.length > 0 && l.every((v) => costo(v) != null); };
-const gastado = (vs) => (conPrecio(vs) ? plata(suma(vs, costo)) : duracion(suma(vs, (v) => v.fin - v.inicio)));
 
 /** El dibujo de cada viaje. Uno terminado no cambia: se lee una vez. */
 const leidos = new Map();
@@ -41,28 +39,26 @@ const donde = (f) => { const la = f && val(f, 'lat'), lo = f && val(f, 'lon'); r
 export function Viajes({ f, activa }) {
   const autos = usarAutos(), [m, ponM] = useState(mirado), elige = (x) => { mirado = x; ponM(x); };
   const a = usarAndar(), todos = usarPedido(async () => (await tablero.viajes({})).viajes, [a.cambios, !f.viaje]), [hasta, pon] = useState(12);
-  const grupos = useMemo(() => gruposDe(todos ?? [], autos), [todos, autos]), cual = grupos.some((x) => x.id === m) ? m : null, varios = grupos.length > 1 && cual == null, l = useMemo(() => (cual == null ? todos : todos?.filter((v) => grupoDe(v) === cual)), [todos, cual]);
+  const grupos = useMemo(() => gruposDe(todos ?? [], autos), [todos, autos]), cual = grupos.some((x) => x.id === m) ? m : null, l = useMemo(() => (cual == null ? todos : todos?.filter((v) => grupoDe(v) === cual)), [todos, cual]);
   const dias = useMemo(() => { if (!l) return null; const m = new Map(); for (const v of l) { const d = dia(v.inicio); m.has(d) ? m.get(d).push(v) : m.set(d, [v]); } return [...m]; }, [l]);
   // Con un viaje en marcha, el día de hoy va primero aunque todavía no tenga ninguno terminado.
   const va = cual == null ? enCurso(f) : null, ver = va && dias && dias[0]?.[0] !== 'Hoy' ? [['Hoy', []], ...dias] : dias;
   const alBajar = useMemo(() => (y) => pon((n) => Math.max(n, 12 + Math.ceil(y / 98))), []);
   return <Rollo barra alBajar={alBajar}>
     {ver?.length === 0 && <div className="adentro"><Titulo t="Viajes" /><Vacio icono="viaje" t="Todavía no hay viajes">Se graban solos: en vehículo desde 500 m, y a pie o en bici desde 300. Lo que caminás hasta el auto o al bajarte, desde 60.</Vacio></div>}
-    {ver?.length > 0 && <div style={{ position: 'relative', paddingBottom: 'calc(var(--abajo) + var(--bajo-barra))' }}><CualAuto l={grupos} cual={cual} onCambio={elige} todos data-sobre="" /><Primero d={ver[0][0]} vs={ver[0][1]} va={va} f={f} activa={activa} hoy={!a.panel && cual == null && ver[0][0] === 'Hoy'} varios={varios} conAutos={grupos.length > 1} />{ver.slice(1, hasta).map(([d, vs]) => <UnDia key={d} d={d} vs={vs} varios={varios} />)}<div style={{ height: Math.max(0, ver.length - Math.max(1, hasta)) * 98 }} /></div>}
+    {ver?.length > 0 && <div style={{ position: 'relative', paddingBottom: 'calc(var(--abajo) + var(--bajo-barra))' }}><CualAuto l={grupos} cual={cual} onCambio={elige} todos data-sobre="" /><Primero d={ver[0][0]} vs={ver[0][1]} va={va} f={f} activa={activa} hoy={!a.panel && cual == null && ver[0][0] === 'Hoy'} conAutos={grupos.length > 1} />{ver.slice(1, hasta).map(([d, vs]) => <UnDia key={d} d={d} vs={vs} />)}<div style={{ height: Math.max(0, ver.length - Math.max(1, hasta)) * 98 }} /></div>}
   </Rollo>;
 }
 const AIRE1 = { lados: 44, arriba: 128, abajo: 116 }, AIRE_AUTOS = { ...AIRE1, arriba: 164 };
-/** Cuántos viajes y, si no son todos con el mismo auto, con cuál. Que fue a pie ya lo dice la cuenta. */
-const dice = (vs, varios) => { const l = vs.filter((v) => !aPie(v)); return cuantos(vs) + (varios && l.length ? `. ${nombresDe(l)}` : ''); };
-function Primero({ d, vs: hechos, va, f, activa, hoy, varios, conAutos }) {
+function Primero({ d, vs: hechos, va, f, activa, hoy, conAutos }) {
   const a = usarAndar(), t = usarTrazos(hechos, hechos.length > 0), vs = va ? [va, ...hechos] : hechos, aca = va && donde(f);
   return <button className={`primero ${a.abierto === vs[0].id ? 'abierto-dia' : ''}`} onClick={() => a.abrir('dia', { ids: hechos.map((v) => v.id), hoy })}>{aca ? <MapaVivo key={a.aj.tema} aca={aca} traza={f.viaje.traza ?? []} activa={activa} /> : <FotoRecorrido clave={clave(vs) + (conAutos ? '|autos' : '')} tramos={t} aire={conAutos ? AIRE_AUTOS : AIRE1} tema={a.aj.tema} paradas={lugares(vs)} />}<Velo /><Titulo t="Viajes" />
-    <span className="bajo"><span className="crece"><span className="t-grande" style={{ display: 'block' }}>{d}</span><span className="explica">{dice(vs, varios)}</span>{va && <span className="en-curso"><i className="vivo-punto" />En curso, {num(va.km, 1)} km</span>}</span><span className="fin"><Numero u="km" tam={23}><Contando v={suma(vs, (v) => v.km)} dec={1} /></Numero><span className="explica">{gastado(vs)}</span></span></span></button>;
+    <span className="bajo"><span className="crece"><span className="t-grande" style={{ display: 'block' }}>{d}</span><Cuantos vs={vs} />{va && <span className="en-curso"><i className="vivo-punto" />En curso, {num(va.km, 1)} km</span>}</span><span className="fin"><Numero u="km" tam={23}><Contando v={suma(vs, (v) => v.km)} dec={1} /></Numero></span></span></button>;
 }
 const AIRE2 = { lados: 14 };
-function UnDia({ d, vs, varios }) {
+function UnDia({ d, vs }) {
   const a = usarAndar(), t = usarTrazos(vs);
-  return <button className={`un-dia toca ${a.abierto === vs[0].id ? 'abierto-dia' : ''}`} onClick={() => a.abrir('dia', { ids: vs.map((v) => v.id) })}><span className="mini"><Dibujado tramos={t} aire={AIRE2} grosor={2.5} espera={60} /></span><span className="crece"><span className="t-medio" style={{ display: 'block' }}>{corto(d)}</span><span className="explica">{dice(vs, varios)}</span></span><span className="fin"><Numero v={num(suma(vs, (v) => v.km), 1)} u="km" tam={19} /><span className="explica">{gastado(vs)}</span></span></button>;
+  return <button className={`un-dia toca ${a.abierto === vs[0].id ? 'abierto-dia' : ''}`} onClick={() => a.abrir('dia', { ids: vs.map((v) => v.id) })}><span className="mini"><Dibujado tramos={t} aire={AIRE2} grosor={2.5} espera={60} /></span><span className="crece"><span className="t-medio" style={{ display: 'block' }}>{corto(d, vs[0].inicio)}</span><Cuantos vs={vs} /></span><span className="fin"><Numero v={num(suma(vs, (v) => v.km), 1)} u="km" tam={19} /></span></button>;
 }
 
 const AIRE3 = { lados: 44, arriba: 112, abajo: 118 };
@@ -82,22 +78,25 @@ function Gasto({ litros, km, costo: c, medido, detalle }) {
 /** El día entero: los viajes uno atrás del otro y, entre uno y otro, la parada, con lo que duró. */
 export function ElDia({ ids: pedidos, hoy, f }) {
   // El de hoy sigue: si termina el viaje en marcha, o empieza otro, se suma.
-  const a = usarAndar(), [rato, ponRato] = useState(null), pedido = usarPedido(async () => { const ids = hoy ? (await tablero.viajes({})).viajes.filter((v) => dia(v.inicio) === 'Hoy').map((v) => v.id) : pedidos; if (!ids.length) return { viajes: [] }; const { viajes } = await tablero.dia({ ids, tope: 1000 }), [i, z] = extremos(viajes);
+  const a = usarAndar(), [rato, ponRato] = useState(null), [mas, ponMas] = useState(false), pedido = usarPedido(async () => { const ids = hoy ? (await tablero.viajes({})).viajes.filter((v) => dia(v.inicio) === 'Hoy').map((v) => v.id) : pedidos; if (!ids.length) return { viajes: [] }; const { viajes } = await tablero.dia({ ids, tope: 1000 }), [i, z] = extremos(viajes);
     return { viajes, huecos: (await tablero.huecos({ desde: i, hasta: z })).huecos ?? [] }; }, [pedidos, hoy, a.cambios, !f?.viaje]), van = pedido?.viajes, huecos = pedido?.huecos ?? [];
   // Se borró el último viaje del día: no queda nada que mostrar.
   useEffect(() => { if (van?.length === 0 && !(hoy && f?.viaje)) a.volver(); }, [van]);
   const va = hoy && van ? enCurso(f) : null, hechos = van?.map((x) => x.viaje) ?? [], ids = hechos.map((v) => v.id), vs = va ? [...hechos, va] : hechos, sirve = useMemo(() => van && new Pelicula(van).sirve, [van]), r = usarVisto(!van);
   // El promedio y la máxima son de los vehículos: con una caminata en el medio no dirían nada.
-  const rodando = vs.filter((v) => !aPie(v)), pie = vs.filter(aPie), de = rodando.length ? rodando : vs, propios = rodando.filter((v) => !v.vivo && (v.auto != null || v.litros != null)), con = propios.filter((v) => v.litros != null), mov = suma(de, (v) => v.segMov), km = suma(vs, (v) => v.km), entre = vs.slice(1).map((v, i) => Math.max(0, v.inicio - vs[i].fin - suma(huecos.filter((h) => h.desde < v.inicio && h.hasta > vs[i].fin), (h) => Math.min(h.hasta, v.inicio) - Math.max(h.desde, vs[i].fin)))), lineas = useMemo(() => (pedido?.huecos ?? []).filter((h) => h.metros >= 150).map((h) => [h.de, h.a]), [pedido]), max = Math.max(...de.map((v) => v.velMax ?? -1));
+  // Con qué auto fue, sólo si en el día hubo más de uno.
+  const distintos = new Set(vs.filter((v) => !aPie(v)).map(grupoDe)).size > 1, rodando = vs.filter((v) => !aPie(v)), pie = vs.filter(aPie), de = rodando.length ? rodando : vs, propios = rodando.filter((v) => !v.vivo && (v.auto != null || v.litros != null)), con = propios.filter((v) => v.litros != null), mov = suma(de, (v) => v.segMov), km = suma(vs, (v) => v.km), entre = vs.slice(1).map((v, i) => Math.max(0, v.inicio - vs[i].fin - suma(huecos.filter((h) => h.desde < v.inicio && h.hasta > vs[i].fin), (h) => Math.min(h.hasta, v.inicio) - Math.max(h.desde, vs[i].fin)))), lineas = useMemo(() => (pedido?.huecos ?? []).filter((h) => h.metros >= 150).map((h) => [h.de, h.a]), [pedido]), max = Math.max(...de.map((v) => v.velMax ?? -1));
   return <><ConMapa k={clave(hechos)} viajes={van} huecos={lineas} ahora={hoy ? { aca: donde(f), traza: va?.traza ?? [] } : undefined} titulo={vs[0] ? dia(vs[0].inicio) : ''} detalle={vs[0] ? va ? `Desde las ${hora(vs[0].inicio)}, y seguís en viaje` : `${hora(vs[0].inicio)} a ${hora(vs.at(-1).fin)}` : ''} alRepetir={sirve ? () => a.abrir('repetir', { ids }) : null}>
     {vs.length > 0 && <>
-      <Bloque linea={false}><Datos tam={24} l={[['Distancia', <Contando v={km} dec={1} />, 'km'], [pie.length ? 'En marcha' : 'Manejando', duracion(suma(vs, (v) => v.fin - v.inicio - quieto(v)))], ['Paradas', String(cuantasParadas(vs))], ['Parado', cuantasParadas(vs) === 0 ? '--' : duracion(suma(entre, (x) => x) + suma(vs, quieto))], ...(pie.length && rodando.length ? [['En vehículo', num(suma(rodando, (v) => v.km), 1), 'km'], ['A pie o en bici', num(suma(pie, (v) => v.km), 1), 'km']] : []), ['Promedio', num(mov > 0 ? (suma(de, (v) => v.km) / mov) * 3600 : null, rodando.length ? 0 : 1), 'km/h'], ['Máxima', num(max < 0 ? null : max), 'km/h']]} /></Bloque>
-      {propios.length > 0 && <Gasto litros={con.length ? suma(con, (v) => v.litros) : null} km={suma(con, (v) => v.km)} costo={conPrecio(con) ? suma(con, costo) : null} medido={con.length > 0 && con.every((v) => v.medido)} detalle={con.length && con.length < propios.length ? `Falta el consumo de ${propios.length - con.length} de los ${propios.length} viajes.` : ''} />}
+      <Bloque linea={false}><Datos columnas={3} tam={22} l={[['Distancia', <Contando v={km} dec={1} />, 'km'], [pie.length ? 'En marcha' : 'Manejando', duracion(suma(vs, (v) => v.fin - v.inicio - quieto(v)))], ['Parado', cuantasParadas(vs) === 0 ? '--' : duracion(suma(entre, (x) => x) + suma(vs, quieto))]]} /></Bloque>
       <div ref={r}><h2 className="t-titulo" style={{ paddingBottom: 8 }}>{vs.length === 1 ? 'El trayecto' : 'Los trayectos'}</h2>{vs[0] && huecos.filter((h) => h.hasta <= vs[0].inicio).map((h) => <SinDatos key={h.desde} h={h} i={0} />)}{vs.map((v, i) => [
-        <Etapa key={v.id} i={i * 2} h={hora(v.inicio)} icono={iconoDe(v)} t={`${num(v.km, 1)} km${v.vivo ? ', en curso' : ''}`} d={`${duracion(v.fin - v.inicio)}${l100(v) != null ? `, ${num(l100(v), 1)} L/100` : ''}${v.simulado ? ', de prueba' : ''}. ${v.auto == null && !aPie(v) ? 'No identificado' : conQue(v)}`} primera={i === 0} ultima={i === vs.length - 1 && !v.paradas?.length && !huecos.some((h) => h.desde >= v.fin)} vivo={v.vivo} onClick={() => (v.vivo ? a.ir(0) : a.abrir('viaje', { id: v.id }))} />,
+        <Etapa key={v.id} i={i * 2} h={hora(v.inicio)} icono={iconoDe(v)} t={`${num(v.km, 1)} km${v.vivo ? ', en curso' : ''}`} d={`${duracion(v.fin - v.inicio)}${v.simulado ? ', de prueba' : ''}${distintos && !aPie(v) ? `. ${v.auto == null ? 'No identificado' : conQue(v)}` : ''}`} primera={i === 0} ultima={i === vs.length - 1 && !v.paradas?.length && !huecos.some((h) => h.desde >= v.fin)} vivo={v.vivo} onClick={() => (v.vivo ? a.ir(0) : a.abrir('viaje', { id: v.id }))} />,
         // Las de adentro del viaje van con él.
         ...(v.paradas ?? []).map((p) => <Etapa key={p.desde} i={i * 2 + 0.5} h={hora(p.desde)} t="Parada" d={duracion(p.hasta - p.desde)} adentro ultima={i === vs.length - 1 && p === v.paradas.at(-1)} />),
         ...(vs[i + 1] || huecos.some((h) => h.desde >= v.fin) ? partes(v.fin, vs[i + 1]?.inicio, huecos) : []).map((x) => (x.por ? <SinDatos key={x.desde} h={x} i={i * 2 + 1} /> : <Etapa key={`p${x.desde}`} i={i * 2 + 1} h={hora(x.desde)} t="Parada" d={duracion(x.hasta - x.desde)} toca={a.panel ? undefined : () => ponRato(x)} />))])}</div>
+      <Lista><Fila nombre="Más datos del día" icono="graficos" flecha={false} aria-expanded={mas} onClick={() => ponMas(!mas)} /></Lista>
+      {mas && <><Bloque linea={false}><Datos tam={24} l={[...(pie.length && rodando.length ? [['En vehículo', num(suma(rodando, (v) => v.km), 1), 'km'], ['A pie o en bici', num(suma(pie, (v) => v.km), 1), 'km']] : []), ['Promedio', num(mov > 0 ? (suma(de, (v) => v.km) / mov) * 3600 : null, rodando.length ? 0 : 1), 'km/h'], ['Máxima', num(max < 0 ? null : max), 'km/h']]} /></Bloque>
+        {propios.length > 0 && <Gasto litros={con.length ? suma(con, (v) => v.litros) : null} km={suma(con, (v) => v.km)} costo={conPrecio(con) ? suma(con, costo) : null} medido={con.length > 0 && con.every((v) => v.medido)} detalle={con.length && con.length < propios.length ? `Falta el consumo de ${propios.length - con.length} de los ${propios.length} viajes.` : ''} />}</>}
     </>}
   </ConMapa>{rato && <Rato r={rato} alCerrar={() => ponRato(null)} />}</>;
 }
@@ -162,7 +161,7 @@ export function Repetir({ ids, activa }) {
     if (!anda || !activa) return; { const [x, y] = V.current; if (T.current >= peli.dura || T.current < x || T.current > y) mover(x); } let vivo = true, antes = performance.now();
     tablero.despierta({ si: true });   // Mientras pasa, la pantalla no se apaga.
     const f = (t) => {
-      if (!vivo) return; const x = Math.min(peli.dura, T.current + Math.min(100, Math.max(0, t - antes)) * rapido); antes = t;
+      if (!vivo) return; const x = peli.avanza(T.current, Math.min(100, Math.max(0, t - antes)), rapido); antes = t;
       // Con la barra acercada, al llegar al borde pasa a la parte que sigue.
       const [y, z] = V.current; if (x > z && z < peli.dura) ponVen(V.current = ventana(x - (z - y) * 0.1, z - y, peli.dura));
       mover(x, x >= peli.dura); if (x >= peli.dura) ponAnda(false); else requestAnimationFrame(f);

@@ -55,5 +55,5 @@ export const servidor = createServer(async (q, r) => {
   }
 });
 limpiarSueltos(); setInterval(limpiarSueltos, 864e5).unref();
-servidor.listen(config.puerto, '127.0.0.1', () => console.log(`Tablero, en el ${servidor.address().port}${config.google ? '' : '. Falta GOOGLE_CLIENTE: nadie puede entrar'}`));
+servidor.listen(config.puerto, '127.0.0.1', () => console.log(`Anduve, en el ${servidor.address().port}${config.google ? '' : '. Falta GOOGLE_CLIENTE: nadie puede entrar'}`));
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => servidor.close(() => process.exit(0)));

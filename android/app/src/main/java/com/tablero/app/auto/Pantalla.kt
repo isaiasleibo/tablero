@@ -200,8 +200,8 @@ class Configurar(c: CarContext, private val abrir: () -> Screen) : Screen(c) {
             override fun onStop(owner: LifecycleOwner) { h.removeCallbacks(mirar) }
         })
     }
-    override fun onGetTemplate(): Template = MessageTemplate.Builder("Continuá la configuración en el celular. Abrí Tablero ahí y, cuando termines, seguís acá.")
-        .setTitle("Falta configurar Tablero").setHeaderAction(Action.APP_ICON)
+    override fun onGetTemplate(): Template = MessageTemplate.Builder("Continuá la configuración en el celular. Abrí Anduve ahí y, cuando termines, seguís acá.")
+        .setTitle("Falta configurar Anduve").setHeaderAction(Action.APP_ICON)
         .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_celu)).setTint(CarColor.createCustom(0xFF0B7F93.toInt(), 0xFF2EC4D6.toInt())).build()).build()
 }
 

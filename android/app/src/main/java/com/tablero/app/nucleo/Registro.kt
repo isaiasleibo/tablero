@@ -136,7 +136,7 @@ object Registro {
 
     private fun resumen(c: Context, m: Map<String, Any?>) = buildString {
         val n = Nucleo; val p = c.packageManager.getPackageInfo(c.packageName, 0)
-        appendLine("Tablero ${p.versionName} · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
+        appendLine("Anduve ${p.versionName} · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
         appendLine("Sacado: ${Date()}${if (m["fin"] == null) " · EL VIAJE SIGUE EN MARCHA" else ""}")
         appendLine("\n[viaje]"); m.forEach { (k, v) -> appendLine("$k = ${if (k == "inicio" || k == "fin") (v as? Long)?.let(::Date) else v}") }
         n.auto?.let { appendLine("\n[auto]\n${it.nombre} · ${it.marca} ${it.modelo} ${it.anio} · ${it.combustible} · tanque ${it.tanque} · motor ${it.cilindrada}") }

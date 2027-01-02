@@ -38,6 +38,16 @@ export class Pelicula {
     const metros = this.msPorKm > 0 ? (1e6 / this.msPorKm) * ritmo : 1;
     return entre(Math.log2((220 * 40075016 * Math.cos(this.nodos[0].lat * RAD)) / 512 / metros), 9.5, 14.6 - Math.log2(Math.min(1, ritmo)));
   }
+  /** A dónde se llega en `paso` ms de reloj. El ritmo vale sólo andando: cada parada dura lo mismo a cualquier velocidad. */
+  avanza(ms, paso, ritmo) {
+    let t = ms, queda = paso;
+    for (const [i, p] of this.paradas.entries()) {
+      const llega = this.nodos[p.nodo].km * this.msPorKm + i * PAUSA, sale = llega + PAUSA; if (t >= sale) continue;
+      if (t < llega) { const falta = (llega - t) / ritmo; if (queda < falta) return t + queda * ritmo; queda -= falta; t = llega; }
+      if (queda < sale - t) return t + queda; queda -= sale - t; t = sale;
+    }
+    return Math.min(this.dura, t + queda * ritmo);
+  }
   en(ms) {
     const N = this.nodos, cuadro = (i, n, parada, fin) => ({ nodo: i, lat: n.lat, lon: n.lon, km: n.km, hora: n.hora, vel: parada ? 0 : n.vel, alt: n.alt, parada, fin });
     if (ms >= this.dura) return cuadro(N.length - 1, N.at(-1), null, true);

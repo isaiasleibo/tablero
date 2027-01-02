@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs';
 const L = {
   casa: 'M3.5 11.5L12 4l8.5 7.5M5.5 9.8V20h13V9.8M10 20v-5.5h4V20',
   tablero: 'M5.6 18.4a9 9 0 1 1 12.8 0M12 13l3.5-4',
+  anduve: 'M16.7 5v10q0 3.5 3.6 3.5M16.7 12a6.1 6.1 0 1 0-12.2 0a6.1 6.1 0 0 0 12.2 0',
   graficos: 'M4 20h16M4 15l5-5 4 3 6-8',
   brujula: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.5 8.5l-2 5-5 2 2-5z',
   altimetro: 'M2.5 19h19L15 8l-3.5 5L9 10z',

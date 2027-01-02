@@ -1,6 +1,6 @@
-# Tablero
+# Anduve
 
-App Android de uso propio: datos del auto y GPS en Android Auto y en el celu. Todo en español rioplatense: código, comentarios, commits y respuestas.
+App Android de uso propio: por dónde se anduvo cada día (como la cronología de Google Maps), y los datos del auto en Android Auto y en el celu. Hasta la 4.6.1 se llamó Tablero: por dentro sigue (paquete, carpetas, servidor y dominio). Todo en español rioplatense: código, comentarios, commits y respuestas.
 
 La memoria del proyecto es la carpeta `cerebro-tablero/`. Esto se carga siempre:
 

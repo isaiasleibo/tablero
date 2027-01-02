@@ -90,6 +90,6 @@ export async function panel(q, r, u, p, { json, manda, frenar }) {
 const listos = new Map();
 function archivo(p, manda) {
   const n = /^(assets\/[\w.-]+)$/.exec(p)?.[1] ?? (p === '' ? 'panel.html' : null); if (!n) throw new Falla(404, 'No existe.');
-  if (!listos.has(n)) { const f = new URL(n, CARPETA); if (n !== 'panel.html' && !(existsSync(new URL('assets/', CARPETA)) && readdirSync(new URL('assets/', CARPETA)).includes(n.slice(7)))) throw new Falla(404, 'No existe.'); if (!existsSync(f)) return manda(200, '<!doctype html><meta charset="utf-8"><title>Tablero</title>Falta armar el panel: npm run panel', TIPOS.html); listos.set(n, readFileSync(f)); }
+  if (!listos.has(n)) { const f = new URL(n, CARPETA); if (n !== 'panel.html' && !(existsSync(new URL('assets/', CARPETA)) && readdirSync(new URL('assets/', CARPETA)).includes(n.slice(7)))) throw new Falla(404, 'No existe.'); if (!existsSync(f)) return manda(200, '<!doctype html><meta charset="utf-8"><title>Anduve</title>Falta armar el panel: npm run panel', TIPOS.html); listos.set(n, readFileSync(f)); }
   return manda(200, listos.get(n), TIPOS[n.split('.').at(-1)] ?? 'application/octet-stream', n === 'panel.html' ? SEGURA : { 'Cache-Control': 'public, max-age=31536000, immutable' });
 }

@@ -53,8 +53,8 @@ class PantallaTactil : CarActivity() {
         runCatching { carUiController.statusBarController.hideAppHeader() }; runCatching { carUiController.menuController.hideMenuButton() }
         vista = VistaTactil(this).also { setContentView(it) }
     }
-    override fun onStart() { super.onStart(); com.tablero.app.nucleo.Registro.evento("Tablero abierto en el auto, interfaz táctil"); Nucleo.mirar("tactil ${hashCode()}", true); vista?.andar(true) }
-    override fun onStop() { vista?.andar(false); com.tablero.app.nucleo.Registro.evento("Tablero cerrado en el auto"); Nucleo.mirar("tactil ${hashCode()}", false); super.onStop() }
+    override fun onStart() { super.onStart(); com.tablero.app.nucleo.Registro.evento("Anduve abierto en el auto, interfaz táctil"); Nucleo.mirar("tactil ${hashCode()}", true); vista?.andar(true) }
+    override fun onStop() { vista?.andar(false); com.tablero.app.nucleo.Registro.evento("Anduve cerrado en el auto"); Nucleo.mirar("tactil ${hashCode()}", false); super.onStop() }
     override fun onDestroy() { vista?.cerrar(); vista = null; super.onDestroy() }
     override fun onBackPressed() { if (vista?.volver() != true) super.onBackPressed() }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); vista?.invalidate() }
@@ -95,7 +95,7 @@ class VistaTactil(c: Context) : View(c) {
     }
     private fun dibujar(k: Canvas) {
         val t = SystemClock.uptimeMillis()
-        if (!Nucleo.ajustes.asistente) return dibujo.cartel(k, width, height, oscuro, dpi, "Falta configurar Tablero", "Continuá la configuración en el celular. Cuando termines, seguís acá.", null, null, null)
+        if (!Nucleo.ajustes.asistente) return dibujo.cartel(k, width, height, oscuro, dpi, "Falta configurar Anduve", "Continuá la configuración en el celular. Cuando termines, seguís acá.", null, null, null)
         if (suelta) {
             val f = ((t - tMeta) / 220f).coerceIn(0f, 1f); dibujo.pagina = inicio + (meta - inicio) * (1 - (1 - f) * (1 - f) * (1 - f))
             if (f < 1f) postInvalidateOnAnimation() else suelta = false
